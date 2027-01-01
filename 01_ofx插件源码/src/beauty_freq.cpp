@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Jian
+// Copyright (C) 2026 DaVinci Beauty contributors
 // beauty_freq.cpp —— 高低频分离磨皮实现
 
 #include "beauty_freq.h"
@@ -592,9 +592,16 @@ static const int kToneEdgeLo = 102;
 static const int kToneEdgeHi = 306;
 
 void toneColor(unsigned char* dst, int w, int h,
-               const unsigned char* mask, const RoiRect& roi,
+               const unsigned char* mask, const RoiRect& roiIn,
                float clarity, float whiten, float rosy, int threads) {
-    if (!dst || !mask || roi.empty()) return;
+    if (!dst || !mask || w <= 0 || h <= 0) return;
+    // 防御：ROI 必须夹在帧内（调用方的 bounds_ 曾可能在丢检平移后越界）
+    RoiRect roi = roiIn;
+    if (roi.x0 < 0) roi.x0 = 0;
+    if (roi.y0 < 0) roi.y0 = 0;
+    if (roi.x1 > w) roi.x1 = w;
+    if (roi.y1 > h) roi.y1 = h;
+    if (roi.empty()) return;
     if (clarity < 0.0f) clarity = 0.0f;
     if (clarity > 1.0f) clarity = 1.0f;
     if (whiten < 0.0f) whiten = 0.0f;
@@ -731,11 +738,21 @@ void toneColor(unsigned char* dst, int w, int h,
             box2p(kToneWeightRadius, &wbuf[0]);
             box2p(3, &wsmall[0]);
         }
-        for (size_t i = 0; i < n; i++) {
-            int gate = (int)wsmall[i] * 4;        // 64 以上算「在皮肤里面」
-            if (gate > 255) gate = 255;
-            wbuf[i] = (unsigned char)(((int)wbuf[i] * gate) / 255);
-        }
+        // wbuf/wsmall 是 thread_local：先取本线程的裸指针再并行，
+        // 否则 worker 会访问自己那份尚未 resize 的副本（与 box2p 同一个坑）。
+        unsigned char* const wbp = &wbuf[0];
+        const unsigned char* const wsp = &wsmall[0];
+        runRows(0, bh, threads, [&](int yBegin, int yEnd) {
+            for (int yy = yBegin; yy < yEnd; yy++) {
+                const size_t row = (size_t)yy * (size_t)bw;
+                for (int x = 0; x < bw; x++) {
+                    const size_t i = row + (size_t)x;
+                    int gate = (int)wsp[i] * 4;        // 64 以上算「在皮肤里面」
+                    if (gate > 255) gate = 255;
+                    wbp[i] = (unsigned char)(((int)wbp[i] * gate) / 255);
+                }
+            }
+        });
         wsrc = &wbuf[0];
     }
     const bool wRoi = (wsrc != mask);
@@ -835,6 +852,28 @@ void toneWhitenRosy(unsigned char* dst, int w, int h,
                     const unsigned char* mask, const RoiRect& roi,
                     float whiten, float rosy, int threads) {
     toneColor(dst, w, h, mask, roi, 0.0f, whiten, rosy, threads);
+}
+
+// M3 GPU 色调的常量缓冲打包（560 个 float）：
+//   [0..254]    kClarityLut5[5][3][17]，线性下标 a*51 + c*17 + k
+//   [255..509]  kWhitenLut5[5][3][17]，同上
+//   [510..526]  kRosyG17（有符号增量，转 float）
+//   [527..543]  kRosyB17
+//   [544..559]  kBayer4（与 toneColor 里的抖动表逐项一致）
+// 这样 GPU 版和 CPU 版共用同一份表，不会漂移。
+void toneLutPack(float* out) {
+    if (!out) return;
+    int k = 0;
+    for (int a = 0; a < 5; a++)
+        for (int c = 0; c < 3; c++)
+            for (int i = 0; i < 17; i++) out[k++] = (float)kClarityLut5[a][c][i];
+    for (int a = 0; a < 5; a++)
+        for (int c = 0; c < 3; c++)
+            for (int i = 0; i < 17; i++) out[k++] = (float)kWhitenLut5[a][c][i];
+    for (int i = 0; i < 17; i++) out[k++] = (float)kRosyG17[i];
+    for (int i = 0; i < 17; i++) out[k++] = (float)kRosyB17[i];
+    static const int kBayer[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+    for (int i = 0; i < 16; i++) out[k++] = (float)kBayer[i];
 }
 
 }  // namespace beautycore

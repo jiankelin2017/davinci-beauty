@@ -1,20 +1,21 @@
-DaVinci Beauty 整合包 1.3.6.0（2026-11-08）
+DaVinci Beauty 整合包 1.4.0.0（2027-01-01）
 ============================================================
 
 【这是什么】
-DaVinci Resolve 的 OFX 美颜插件。纯 CPU 自研引擎 + ONNX 人脸检测，
-人脸推理有 GPU 时自动加速、无 GPU 自动退回 CPU，效果一致。
+DaVinci Resolve 的 OFX 美颜插件。纯 CPU 自研引擎 + ONNX 人脸检测
+（当前 bundle 的 onnxruntime.dll 为 CPU 构建，检测实际走 CPU；磨皮/美形/色调
+另有 D3D11 GPU 路径，失败自动回落 CPU，效果一致）。
 插件 ID：com.nama.davinci.beauty（不要改，改了历史工程里已挂的效果会失效）。
 
 【三步装好】
   1. 完全退出 DaVinci Resolve（不退出会留下 .locked-* 垃圾文件）
   2. 双击 01_ofx插件源码\install.bat；或双击
-     dist\DaVinciBeauty_Setup_v1.3.6.0.exe（静默装加 /S）
+     dist\DaVinciBeauty_Setup_v1.4.0.0.exe（静默装加 /S）
   3. 重启 Resolve：Effects Library > OpenFX > DaVinci Beauty
 
 【装完请先自检】
   04_验收工具\verify.bat
-  期望：PASS 28 / FAIL 0，逐字节回归 18/18
+  期望：PASS 34 / FAIL 0，逐字节回归 18/18
 
 【文档在哪看】
   docs\INDEX.md                 文档总表（先看这张表）
@@ -24,6 +25,22 @@ DaVinci Resolve 的 OFX 美颜插件。纯 CPU 自研引擎 + ONNX 人脸检测�
   docs\reference\reference-performance.md    性能实测与已证伪的猜测
 
 【这一版做了什么】
+1.4.0.0：融合 Mac 1.3.6.0 的防抖与 V 脸新算法、OBS 3.3.12 丢检跟踪
+     （速度外推 / 块匹配 / 歪头搜索 / 下巴变尖）的一套开关；新增 GPU 美形
+     （新算法默认启用，强度映射改为饱和曲线：低档斜率 2.8×、满档封顶 1.2×，
+     BEAUTY_WARP_ALGO=old 可回退旧算法）与 GPU 色调（清晰/美白/红润，与 CPU
+     逐字节一致，默认 auto，BEAUTY_GPU_TONE=off 可关）。
+     GPU 掩码 / 局部细节（region/detail）仍是 CPU（当前 bundle 的 onnxruntime.dll
+     为 CPU 构建、无 DirectML EP 导出）。
+     同版修复：诊断计数器原子化、GPU 纹理池上限与收缩、GPU 设备锁 try_lock 冲突
+     回落 CPU、掩码构建互斥修多实例并发检测竞争（偶发 21/23 已定性修复）。
+     第三轮修复真机截图三项：V 脸嘴角留在轮廓外/脸颊折痕（保护窗公式写反，
+     CPU+GPU 同步修）；美白 100 颈部/胸口矩形色块（脖子掩码不再退回固定矩形，
+     改为整行肤色连续段）；亮眼无效（绕过肤色掩码 + 亮度/彩度门控，增益 12→16）。
+     第四轮性能优化（输出逐字节不变）：GPU 磨皮把 smoothGain 融合进合成着色器，
+     跳过整帧 CPU 后处理；GPU 上传/补齐/回读改为多核并行拷贝；色调权重门控并行化。
+     1080p 全链 GPU 色调 6.17→3.65 ms，4K 全链 21.00→12.87 ms（噪声约 5~15%）。
+
 1.3.6.0 修掉一处数据竞争：色调段的 Sobel 门控读的是正被并行写回的像素，
      输出会以约 1.5% 的概率随机差 1 级（表现为「逐字节回归偶发 17/18」）。
      改成「先算边缘、再写回」，1200 次连跑输出完全一致。
@@ -37,7 +54,8 @@ DaVinci Resolve 的 OFX 美颜插件。纯 CPU 自研引擎 + ONNX 人脸检测�
   ③ ORT 空 session options 崩溃（实测对 nullptr 一律 0xC0000005）。
 
 【注意】
-  - 分发时 LICENSE 与 THIRD-PARTY-NOTICES.md 必须与本插件一起给出，
-    这是 GPL-2.0-only 的合规要求，不能单独分发二进制。
+  - 分发时 LICENSE、COPYRIGHT、THIRD-PARTY-NOTICES.md 与
+    THIRD-PARTY-NOTICES-ONNXRUNTIME.txt 必须与本插件一起给出，
+    这是 GPL-2.0-only 与第三方许可的合规要求，不能单独分发二进制。
   - 配置开关在 C:\ProgramData\DaVinciBeauty\beauty.ini（gpu_smooth / neck_taper /
     neck_skinend / dump_enable），不在本包内，首次运行后生成。

@@ -1,6 +1,6 @@
 # 文档总表（INDEX）
 
-> 适用代码版本：1.3.6.0 ｜ 状态：Active ｜ 最后更新：2026-11-08 ｜ 维护人：Jian
+> 适用代码版本：1.4.0.0 ｜ 状态：Active ｜ 最后更新：2027-01-01 ｜ 维护人：DaVinci Beauty 贡献者
 > 本表是文档体系的唯一索引。任何新增/移动/废弃文档，先改这张表，再动文件。
 
 ## 一、规则（四条，违反即视为文档缺陷）
@@ -30,27 +30,29 @@ docs/
 
 | 主题 | 路径 | 类型 | 状态 | 适用版本 | 维护人 | 最后核对 | 替代 / 归档去向 |
 |---|---|---|---|---|---|---|---|
-| 交付概览 | `README.md` | README | Active | 1.3.6.0 | Jian | 2026-11-08 | — |
-| 使用入口卡 | `说明.txt` | 入口卡 | Active | 1.3.6.0 | Jian | 2026-11-08 | 详版见 `docs/guides/guide-install.md` |
-| 总索引 | `docs/INDEX.md` | reference | Active | 1.3.6.0 | Jian | 2026-11-08 | — |
-| 变更史 | `docs/CHANGELOG.md` | CHANGELOG | Active | 1.3.6.0 | Jian | 2026-11-08 | 原始过程见 `docs/history/history-progress-1x.md` |
-| 安装 / 升级 / 回滚 | `docs/guides/guide-install.md` | guide | Active | 1.3.6.0 | Jian | 2026-11-08 | — |
-| 开发工作流 | `docs/guides/guide-dev-workflow.md` | guide | Active | 1.3.6.0 | Jian | 2026-11-08 | — |
-| 验收 | `docs/guides/guide-acceptance.md` | guide | Active | 1.3.6.0 | Jian | 2026-11-08 | — |
-| 出包 | `docs/guides/guide-package.md` | guide | Active | 1.3.6.0 | Jian | 2026-11-08 | — |
-| 架构与关键技术事实 | `docs/reference/reference-architecture.md` | reference | Active | 1.3.6.0 | Jian | 2026-11-08 | — |
-| 性能 | `docs/reference/reference-performance.md` | reference | Active | 1.3.6.0 | Jian | 2026-11-08 | — |
-| GPU 磨皮模块 | `docs/design/design-gpu-smooth.md` | design | Active（已完成施工，留决策） | 1.3.6.0 | Jian | 2026-11-08 | — |
-| 锐化为何无效 | `docs/adr/adr-0001-sharpen-inert.md` | adr | Active | 1.3.6.0 | Jian | 2026-11-08 | — |
-| 过程记录（1.0.x–1.3.x） | `docs/history/history-progress-1x.md` | history | Active（只读归档） | 1.0.0.0–1.3.5.0 | Jian | 2026-11-08 | — |
-| 旧版引擎区域探测 PHASE0/1/2 | 已移出仓库（本地归档，不随仓库分发） | archive | Removed | 旧版引擎时代 | Jian | 2026-11-08 | 对象已移除；内容只对已下线的旧引擎有意义，后续开发不依赖 |
-| 旧开发 README（121 KB） | `docs/archive/archive-dev-readme-20261108.md` | archive | Deprecated | ≤1.1.7.0 | Jian | 2026-11-08 | 已并入 `docs/CHANGELOG.md` |
-| 历史验收输出（1.0.7.0） | `docs/archive/archive-verification-1.0.7.0.txt` | archive | Deprecated | 1.0.7.0 | Jian | 2026-11-08 | 每次验收重新生成，不存当前版 |
-| 旧包 sha256 清单 | `docs/archive/archive-manifest-v308.txt` | archive | Deprecated | 旧编号时代 | Jian | 2026-11-08 | 现由 `package.py` 在包内生成 `MANIFEST.txt` |
-| 夹具运行记录 | `03_测试夹具/RUNS.md` | reference | Active | 1.3.6.0 | Jian | 2026-11-08 | 替代原 14 份 `.txt` 抓屏 |
-| 合规声明 | `THIRD-PARTY-NOTICES.md` | 合规 | Active | — | Jian | 2026-11-08 | bundle 内另有副本（构建产出） |
-| 文件清单 | `FILELIST.txt` | 生成物 | Active | 1.3.6.0 | Jian | 2026-11-08 | `gen_filelist.py` 生成，勿手改 |
-| 基线数据 | `04_验收工具/baseline_manifest.txt` | data | Active | 1.3.5 | Jian | 2026-11-08 | 18 个 md5 自 1.2.5 起未变，仅头注释随版本重生成 |
+| 交付概览 | `README.md` | README | Active | 1.4.0.0 | DaVinci Beauty contributors | 2027-01-01 | — |
+| 使用入口卡 | `说明.txt` | 入口卡 | Active | 1.4.0.0 | DaVinci Beauty contributors | 2027-01-01 | 详版见 `docs/guides/guide-install.md` |
+| 总索引 | `docs/INDEX.md` | reference | Active | 1.4.0.0 | DaVinci Beauty contributors | 2027-01-01 | — |
+| 变更史 | `docs/CHANGELOG.md` | CHANGELOG | Active | 1.4.0.0 | DaVinci Beauty contributors | 2027-01-01 | 原始过程见 `docs/history/history-progress-1x.md` |
+| 安装 / 升级 / 回滚 | `docs/guides/guide-install.md` | guide | Active | 1.4.0.0 | DaVinci Beauty contributors | 2027-01-01 | — |
+| 开发工作流 | `docs/guides/guide-dev-workflow.md` | guide | Active | 1.3.6.0 | DaVinci Beauty contributors | 2026-11-08 | — |
+| 验收 | `docs/guides/guide-acceptance.md` | guide | Active | 1.4.0.0 | DaVinci Beauty contributors | 2027-01-01 | — |
+| 出包 | `docs/guides/guide-package.md` | guide | Active | 1.4.0.0 | DaVinci Beauty contributors | 2027-01-01 | — |
+| 架构与关键技术事实 | `docs/reference/reference-architecture.md` | reference | Active | 1.4.0.0 | DaVinci Beauty contributors | 2027-01-01 | — |
+| 性能 | `docs/reference/reference-performance.md` | reference | Active | 1.4.0.0 | DaVinci Beauty contributors | 2027-01-01 | — |
+| GPU 磨皮模块 | `docs/design/design-gpu-smooth.md` | design | Active（已完成施工，留决策） | 1.3.6.0 | DaVinci Beauty contributors | 2026-11-08 | — |
+| 锐化为何无效 | `docs/adr/adr-0001-sharpen-inert.md` | adr | Active | 1.3.6.0 | DaVinci Beauty contributors | 2026-11-08 | — |
+| 过程记录（1.0.x–1.3.x） | `docs/history/history-progress-1x.md` | history | Active（只读归档） | 1.0.0.0–1.3.5.0 | DaVinci Beauty contributors | 2026-11-08 | — |
+| 旧版引擎区域探测 PHASE0/1/2 | 已移出仓库（本地归档，不随仓库分发） | archive | Removed | 旧版引擎时代 | DaVinci Beauty contributors | 2026-11-08 | 对象已移除；内容只对已下线的旧引擎有意义，后续开发不依赖 |
+| 旧开发 README（121 KB） | `docs/archive/archive-dev-readme-20261108.md` | archive | Deprecated | ≤1.1.7.0 | DaVinci Beauty contributors | 2026-11-08 | 已并入 `docs/CHANGELOG.md` |
+| 历史验收输出（1.0.7.0） | `docs/archive/archive-verification-1.0.7.0.txt` | archive | Deprecated | 1.0.7.0 | DaVinci Beauty contributors | 2026-11-08 | 每次验收重新生成，不存当前版 |
+| 旧包 sha256 清单 | `docs/archive/archive-manifest-v308.txt` | archive | Deprecated | 旧编号时代 | DaVinci Beauty contributors | 2026-11-08 | 现由 `package.py` 在包内生成 `MANIFEST.txt` |
+| 夹具运行记录 | `03_测试夹具/RUNS.md` | reference | Active | 1.3.6.0 | DaVinci Beauty contributors | 2026-11-08 | 替代原 14 份 `.txt` 抓屏 |
+| 合规声明 | `THIRD-PARTY-NOTICES.md` | 合规 | Active | — | DaVinci Beauty contributors | 2027-01-01 | bundle / 安装包 / 整合包内另有副本 |
+| ONNX Runtime 第三方声明 | `THIRD-PARTY-NOTICES-ONNXRUNTIME.txt` | 合规 | Active | — | DaVinci Beauty contributors | 2027-01-01 | v1.20.1 官方 ThirdPartyNotices.txt 原文，随安装包与整合包分发 |
+| 文件清单 | `FILELIST.txt` | 生成物 | Active | 1.4.0.0 | DaVinci Beauty contributors | 2027-01-01 | `gen_filelist.py` 生成，勿手改 |
+| 基线数据 | `04_验收工具/baseline_manifest.txt` | data | Active | 1.4.0 | DaVinci Beauty contributors | 2027-01-01 | 1.4.0.0 全部 18 项已重标：先因新 V 脸算法 + 饱和曲线重标 shape100，第三轮又因 V 脸保护窗 / 脖子掩码肤色段 / 亮眼门控三项修复重标全部 18 项（有意像素变化见 `docs/CHANGELOG.md` 1.4.0.0）。验收共 34 项（新增 GPU 对拍 2 + 边界回归 1；发版扫尾新增装机许可与安装器第四处清单检查 3） |
+| 验收脚本（GPU/边界/基准） | `04_验收工具/gpu_parity.py`、`edge_regression.py`、`bench_gpu.py`；夹具 `03_测试夹具/seq_host.py` | 工具 | Active | 1.4.0.0 | DaVinci Beauty contributors | 2027-01-01 | 已接入 `acceptance.py` 的 GPU / 边界组 |
 
 ## 四、已清理的内容（本轮，2026-11-08）
 
@@ -96,12 +98,11 @@ docs/
 - **三处旧编号残留已清（2026-11-08 同日重切）**：`beauty.ini` 模板头、`CoreEngine::version()`、`install.bat` 的非 ASCII 行都已处理。前者改为 `beautyBuildStr()` 现拼（实现 `return BEAUTY_BUILD_STR`，不写字面量副本），`install.bat` 改纯 ASCII。**同版本号重出了一份安装包**（未对外交付），所以 1.3.5.0 对应两份字节：DLL `2299c328…` → `5655699…`，安装包 `500f7b17…` → `5d422ef0…`；画面不变（基线仍 18/18）。细节见 `docs/CHANGELOG.md` 的「同日重切」。
 - **`P_*` 面板枚举已合并为一份（1.3.6.0）**：原来 `beauty_params.h` 与 `beauty_engine.h` 各一份，下标逐位一致但名字不同（`P_THIN_FACE/P_BIG_EYE` vs `P_CHEEK/P_EYE`），同时包含报 C2365。现在 `beauty_engine.h` 只 `#include "beauty_params.h"`，`beauty_engine.cpp` 的两处引用改为新名；验收的 `parse_enum()` 跟着改读 `beauty_params.h`（解析不到会 FAIL，不会静默通过）。**编译产物 md5 不变**（`c89e2daa…`），验收 28 项全过。`beauty_build.h` 保留：它已不再需要规避重定义，但仍是最小依赖（改版本号不必拖进整份适配层头）。
 - **`beauty_params.h` 已收敛为纯参数头（1.3.6.0 同版）**：3.x 死常量（`BEAUTY_BUILD_MAJOR/MINOR/PATCH`、`BEAUTY_BUILD_STR "3.1.39"`）与它上方 240 行 3.x 面板尺寸考古一起删除，332 行 → 87 行，编译产物 md5 不变（`c89e2daa…`）。版本号唯一出处仍是 `beauty_engine.h` 的 `BEAUTY_BUILD_*`。
-- **源码第三方标识已清（1.3.6.0 同版，零字节变化）**：`src/` 里的外部产品名（宿主与美颜商业产品，10 行）、商业 SDK 指代（13 行）、逆向口气（反编译 / 离线基准 DLL 的内部名 / 基准输出俗称，10 行）、外部开源仓库名（17 行）全部换成中性描述；两个指代外部产品的占位词（37 行 + 101 行）统一为「旧宿主」「参考版」。外部 MIT 上游的具名出处集中到 `THIRD-PARTY-NOTICES.md` 第 4 节，正文只留指针 —— **这份索引不复述具体名字，复述等于没清**。核对改动看 `git show a09679f..0289030`。MIT 上游版权行已补齐（见下条）。
-- **标识符前缀已统一为 `Beauty`（1.3.6.0 同版，画面零变化）**：`NamaEngine` / `NamaSettings` / `NamaSelfTest` / `NamaVersion` / `nama_engine.h/.cpp` / `NAMA_*` 全部改为 `BeautyEngine` / `BeautyEngineSettings` / `BeautySelfTest` / `BeautyVersion` / `beauty_engine.*` / `BEAUTY_*`，DLL 导出名同步到探针与验收脚本。产物 md5 `c89e2daa…` → `8736d185…`（符号与字符串变长），基线 18/18、验收 28 项全过，连编两次 md5 恒定；同版本重出包 md5 `d3ab6f1d…`。**刻意不动**：插件注册标识 `com.nama.davinci.beauty`（改了宿主认不出已装实例的预置与工程）、旧文件名清理清单（`NamaBeauty.ofx`、`install.bat` 里的旧 DLL 名，删了升级清不掉残留）。**`NAMA_*` 环境变量不再识别，无兼容读取**。
+- **源码第三方标识与旧前缀已清理（1.3.6.0 同版，零字节变化）**：`src/` 里的外部产品名、商业 SDK 指代、逆向口气、外部开源仓库名全部换成中性描述；旧前缀标识符统一为 `Beauty` 前缀（`BeautyEngine` / `BeautyEngineSettings` / `BeautySelfTest` / `BeautyVersion` / `beauty_engine.*` / `BEAUTY_*`），DLL 导出名同步到探针与验收脚本。**刻意不动**：插件注册标识 `com.nama.davinci.beauty`（改动会使历史工程失效）、旧文件名清理清单（升级时清理旧安装残留）。旧环境变量前缀不再识别。
 - **18 份死探针已删（2026-11-08）**：只服务已移除外部 SDK 的脚本（`LoadLibrary` 那个 DLL、扫它的字符串池、读解密后的模型 bundle、跑它的区域参数）全部移出仓库，删前整份备份在本地归档；`03_测试夹具` 跟踪文件 55 → 37。留下的是跑当前插件的：`mock_host`、`selftest_ofx`、`selftest_ui`、`probe_param_visibility`、基线/性能对照、并发复现等。
 - **三份旧引擎区域探测报告已移出仓库**：内容只对已下线的旧引擎有意义，后续开发不依赖；本地归档保留，归档表已标 Removed。
-- **解密模型目录已移出项目盘**：61.6 MB，移到 `C:\Users\Administrator\LocalArchive\DaVinciBeauty\`。仓库内已无任何脚本引用该路径（唯一提及是 `package.py` 里一句「为什么不哈希它」的注释）。
-- **许可证已落地（2026-11-08）**：新增根目录 `COPYRIGHT`（`Copyright (C) 2026 Jian` + GPL-2.0-only 声明），`LICENSE` 保持 GPL v2 原文不动；39 个源文件首行加 `SPDX-License-Identifier: GPL-2.0-only`（编译 md5 不变）；`THIRD-PARTY-NOTICES.md` 第 4 节补上两个 MIT 上游的真实版权行与 MIT 全文，并写明 lumina 仓库的许可边界（`plugins/obs/` 是 GPL-2.0-or-later、`models/` 是 Apache-2.0，本项目两者都没引用）。`COPYRIGHT` 已纳入四处分发清单，验收许可检查由 2 项改 3 项。
-- **本地归档目录也已迁出项目盘**：`03_脚本版Python源码`、`04_脚本版Lua源码`、本次删除探针的备份、三份逆向报告，全部移到 `C:\Users\Administrator\LocalArchive\DaVinciBeauty\_archive\`。`cleanup.py` 里指向旧 Lua 备份的那一条已同步删除。
-- **仓库已瘦身并发布到 GitHub（2026-11-08）**：首次推送前发现 `main` 历史里有 **148.62 MiB** 不该发布的对象（105 MB 的 v2.3.1 安装包、46 MB 模型数据、11 MB 调试用运行时、2.6 MB 旧探针输出），用 `git filter-repo --invert-paths` 从全部 67 个提交中删除，`size-pack` → **7.53 MiB**，工作树逐字节不变。**所有提交哈希因此改变**，文档里的 `git show <旧哈希>` 引用已同步换成新哈希（15 处），旧镜像留在 `LocalArchive\...\git-backup\DaVinciBeauty-pre-rewrite.git`。推送走 **SSH over 443**（本机 `github.com:443` 被网络层阻断，`ssh.github.com:443` 与 `api.github.com` 通），账户侧新注册了 ed25519 公钥 `davinci-beauty-dev-20261108`。远端原有的 `v3.0.8` 标签（旧快照，含已清理的第三方字样）已删除，删前 bundle 存本地。仓库现已公开：<https://github.com/jiankelin2017/davinci-beauty>，2.0 MB，标签 `v1.3.4.0` / `v1.3.5.0` / `v1.3.6.0`，Release `v1.3.6.0` 挂安装包可直接下载。**遗留**：强推后旧提交 `126c8f6` 仍可按 SHA 直访，彻底清除需联系 GitHub Support。
+- **旧引擎模型资产已移出项目盘**：相关模型资产已移出项目目录并归档，仓库内无任何脚本引用该路径。
+- **许可证已落地（2026-11-08）**：新增根目录 `COPYRIGHT`（`Copyright (C) 2026 DaVinci Beauty contributors` + GPL-2.0-only 声明），`LICENSE` 保持 GPL v2 原文不动；39 个源文件首行加 `SPDX-License-Identifier: GPL-2.0-only`（编译 md5 不变）；`THIRD-PARTY-NOTICES.md` 仅保留随包分发组件的法定版权行与许可全文。`COPYRIGHT` 已纳入四处分发清单，验收许可检查由 2 项改 3 项。
+- **本地归档目录也已迁出项目盘**：旧版脚本源码、删除探针的备份、历史报告等已移出仓库并归档，不随项目分发。
+- **仓库已瘦身（2026-11-08）**：首次外发前发现 `main` 历史里有 **148.62 MiB** 不该发布的对象（105 MB 的 v2.3.1 安装包、46 MB 模型数据、11 MB 调试用运行时、2.6 MB 旧探针输出），用 `git filter-repo --invert-paths` 从全部 67 个提交中删除，`size-pack` → **7.53 MiB**，工作树逐字节不变。**所有提交哈希因此改变**，标签与文档内哈希引用已同步更新；重写前的镜像只保存在项目外的本地归档中，不随仓库分发。
 - **四个「缺失版本」已核实，结论分三类**（2026-11-08，含一次更正）：`1.3.0.0` 确实没有这个号（无 commit、无安装包、装机目录也无备份）；`1.2.6.0` **有过构建但没进 git、没出包**——装机备份 `DaVinciBeauty.ofx.bak-1.2.6.0` 内嵌字符串 `1.2.6.0`；`1.3.2` / `1.3.3` 是工作标签，对应备份 DLL 内嵌的仍是 `1.3.1.0`（同类的还有 `1.2.4.0`，内嵌 `1.2.3.0`）。所以没有补录条目，改为在 `CHANGELOG.md` 的「编号跳号与工作标签」一节交代证据与规则。

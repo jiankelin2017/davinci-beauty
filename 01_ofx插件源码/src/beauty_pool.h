@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Jian
+// Copyright (C) 2026 DaVinci Beauty contributors
 #pragma once
 // beauty_pool —— 进程级持久线程池（只服务「按行/按列切块」这一种并行）
 //
@@ -20,6 +20,7 @@
 // 线程安全：run() 内部串行化，允许被多个线程同时调用（会排队），但正常情况
 // 只有渲染线程在用。回调 fn 只在该调用期间被引用，返回后立即失效。
 
+#include <cstddef>
 #include <functional>
 
 namespace beautycore {
@@ -36,6 +37,15 @@ void poolShutdown();
 // 首帧就不用再付线程创建的代价（实测 7 个线程约 0.3 ms + 首次栈缺页）。
 // 只是把线程提前建好，不改变任何计算结果。
 void poolReserve(int n);
+
+// GPU 传输的 CPU 侧搬运（纯 memcpy/memset，逐字节结果与线程数无关）。
+// 行数或总量低于阈值时返回 1（不进池，避免唤醒开销）；可用 BEAUTY_COPY_THREADS 覆盖。
+int  parallelIoThreads(int rows, size_t bytes);
+void parallelCopyRect(unsigned char* dst, size_t dstPitch,
+                      const unsigned char* src, size_t srcPitch,
+                      size_t rowBytes, int rows, int threads = 0);
+void parallelFillRect(unsigned char* dst, size_t dstPitch, unsigned char value,
+                      size_t rowBytes, int rows, int threads = 0);
 
 // 诊断：当前池里活着的 worker 数（日志/基准用）
 int poolWorkerCount();

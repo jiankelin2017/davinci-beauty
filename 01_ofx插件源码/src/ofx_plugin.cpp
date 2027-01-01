@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Jian
+// Copyright (C) 2026 DaVinci Beauty contributors
 // 1.3.5：沙箱构建用独立插件标识与标签（见下方 OfxPlugin 描述符）。
 //
 // 为什么必须区分：OFX 按 bundle 目录扫描、按 pluginIdentifier 注册。沙箱包只是把
@@ -235,7 +235,7 @@ static const ParamDef kParams[P_COUNT] = {
      "把细节回填扩展到皮肤区域之外。0 表示脸外逐字节不变（默认）；"
      "调大后背景也会变锐，适合需要整体质感时使用。", false, "Main"},
     {"face_threed", "五官立体", 0, "五官立体。实测满量程改动 16% 像素。", false, "Main"},
-    {"eye_bright", "亮眼", 0, "亮眼。实测很弱，满量程只改动 0.65% 像素，需放大才看得出。", false, "Main"},
+    {"eye_bright", "亮眼", 0, "亮眼。提亮眼白（按亮度与低彩度门控，瞳孔与眼周皮肤不受影响）。", false, "Main"},
     {"remove_pouch_strength", "去黑眼圈", 0, "去黑眼圈。实测很弱，满量程只改动 0.93% 像素。", false, "Main"},
     // v2.0 新增两项：旧宿主版实测 SDK 侧确实生效的参数，v1.51 从未接过。
     {"remove_nasolabial_folds_strength", "去法令纹", 0,

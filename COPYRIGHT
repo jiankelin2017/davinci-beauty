@@ -1,5 +1,5 @@
 DaVinci Beauty —— DaVinci Resolve 美颜 OFX 插件
-Copyright (C) 2026 Jian
+Copyright (C) 2026 DaVinci Beauty contributors
 
 This program is free software; you can redistribute it and/or modify
 it under the terms of the GNU General Public License version 2 as
@@ -37,7 +37,6 @@ with this program.  If not, see <https://www.gnu.org/licenses/old-licenses/gpl-2
      - ONNX Runtime ............ MIT（可商用、可闭源分发）
      - YuNet 人脸检测模型 ...... MIT
      - OpenFX 头文件 ........... BSD-3-Clause
-     - 两处算法出处标注 ........ MIT（仅标注公式来源，未分发其代码）
    MIT 与 BSD-3-Clause 均与 GPL-2.0 兼容，可以并入后整体按 GPL-2.0 分发。
 
 4. 与 GPL-2.0 不兼容的许可

@@ -64,6 +64,10 @@ echo ------------------------------------------------------------
 call :checkfile "plugin binary"            "%W64%\DaVinciBeauty.ofx"
 call :checkfile "ONNX Runtime"             "%W64%\onnxruntime.dll"
 call :checkfile "face detection model"     "%W64%\yunet.onnx"
+call :checkfile "LICENSE"                   "%W64%\LICENSE"
+call :checkfile "third-party notices"       "%W64%\THIRD-PARTY-NOTICES.md"
+call :checkfile "ORT third-party notices"   "%W64%\THIRD-PARTY-NOTICES-ONNXRUNTIME.txt"
+call :checkfile "copyright"                 "%W64%\COPYRIGHT"
 call :checkfile "uninstaller"              "%SB%\Uninstall_DaVinciBeauty.exe"
 call :checkreg  "uninstall registry key"
 

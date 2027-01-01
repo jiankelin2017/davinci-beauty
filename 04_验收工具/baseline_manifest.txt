@@ -4,24 +4,24 @@
 # 输入帧由 04_验收工具/input_face.png 缩放到 1074x604 后转 RGBA 生成，其 md5 记录如下；输入变了这里会失配，属预期。
 #
 # input_md5: 948bbeea98a307f6cc3b467f7d52c0fc
-# plugin_version: 1.3.6
+# plugin_version: 1.4.0
 # generated_by: DaVinciBeauty.ofx
 #
-blur00         1968ff34d68e6510435b5ae6f8a5d380
-blur30         f1094e40c82e0c99850a47862ce13384
-blur62         de6d6ca77283f70f9847a537ebccb108
-blur100        598f6b5ff5b570a5433ef117fc5f132e
-blur62_wh30    5de5e6033052212487669a5f08264d57
-blur62_wh100   9ea76c5e7e6e0cecba47318046a1c42d
-sh50           d30f771b465d4452d542bd50f4b61aee
-sh100          dd2ea367a0ad44675264f243577a8306
-cl50           bcc784fe401aaa152b5e0c6a6c224221
-sh50_cl100     c0be5405e3d2a707fc51371bbb0fb023
-gs50           364513458b4901c9c73d0f21043c8c77
-shape100       2a34a1909d7669d67a1204d1b9dd4748
-mode1          e469f606dd1fb1d71f6b11c1b25a349a
-mode2          4da620cad5dfc632cab28a299cf592f2
-mode3          8f89262ed08814c0d3dddce1af29ec34
-alg0           5de5e6033052212487669a5f08264d57
-alg1           54535e0eb819a7e85a55dd6df67fe212
-alg2           450489605f8bc127678df57f3dba5fba
+blur00         aeebbadd7d7b8dc653a031d82e81c190
+blur30         8d8e71b5a3812b7a3a9bb34fd8900b19
+blur62         6f447a0fd62452e0e6473c57c8fb2260
+blur100        ecd15d98e92f1488ee382084f442f405
+blur62_wh30    09253a7f995bd4c8ccfc38a5ffa88d2a
+blur62_wh100   2d08d3a1a560939c18b827cc3a7a646a
+sh50           7f9b0f9866b4997b44c5b99d68b00601
+sh100          626142a39d17e2c7fc0f768f8fb71195
+cl50           281a6a559aab34c5d8c1f809dccc28ba
+sh50_cl100     bdbceb99a77f904e566f7995b1052f08
+gs50           7ffd8f385e8f329fa8d212dc83a75f7a
+shape100       904495e4cec0523249a951522157e6ff
+mode1          7cfed4cff39eea892055cb5d68b39160
+mode2          71407a32c746e1e0542f146c19550c7c
+mode3          4f5ef4e066d94eecbae1e7ff6f690c6b
+alg0           09253a7f995bd4c8ccfc38a5ffa88d2a
+alg1           e8c9d0d3930f6270c895318f2817790b
+alg2           d50a0b3aaee21a4732caa98df0663b93

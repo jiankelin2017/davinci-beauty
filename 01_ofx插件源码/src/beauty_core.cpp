@@ -1,5 +1,5 @@
 ﻿// SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Jian
+// Copyright (C) 2026 DaVinci Beauty contributors
 // beauty_core.cpp —— 引擎抽象层 + 三个实现的容器
 //
 //   1) PassthroughEngine：直通，用来证明「开关真的生效」；
@@ -598,8 +598,11 @@ struct SmoothCfg {
     // 回调过的（core vs 参考版：立体 +2.97/+6.0 → 目标 +0.64/+5.1，依此类推）。
     // ---- 五官局部三项：3.1.22 按参照差分图重建后的旋钮 --------------------
     //
-    // 【亮眼】参照在这批素材上几乎不动（峰值 < 1 灰阶），保持原样不动它。
-    float regEyeGain = 12.0f;
+    // 【亮眼】v1.4.0.0 修复：旧实现把椭圆增益统一乘皮肤掩码，而眼白/瞳孔不是
+    //   肤色（掩码 ≈ 0），满量程几乎只动到眼周皮肤 → 观感「亮眼无效」。
+    //   现椭圆带 bright/bypass 标记：绕过肤色掩码并按「中高亮度 + 低彩度」
+    //   门控，只提眼白，瞳孔/高光/眼周皮肤不动。增益 12 → 16 让满量程可辨。
+    float regEyeGain = 16.0f;
     //
     // 【五官立体】= 8 个锚在关键点上的宽椭圆（见 applyFaceRegions 的 threed 表）。
     // 三条关键结论（都是实测出来的，不是猜的）：
@@ -1011,7 +1014,43 @@ int g_maskShape = 4;
 bool   g_detReuse = true;
 double g_detThr   = 2.0;    // 64x36 灰度缩略图的平均绝对差阈值（0..255 级）
 int    g_detAge   = 4;      // 最多连续复用几次就必须重测
-long   g_detReuseHits = 0;  // 诊断：累计复用次数
+std::atomic<long> g_detReuseHits{0};  // 诊断：累计复用次数（多实例并发渲染下只增，用原子避免数据竞争）
+inline long diagGet(const std::atomic<long>& v) { return v.load(std::memory_order_relaxed); }
+inline void diagInc(std::atomic<long>& v) { v.fetch_add(1, std::memory_order_relaxed); }
+
+// 2027-01-01：掩码构建互斥。
+// 异步检测让 worker 线程执行 buildMaskInto；多实例下渲染线程可能同时为另一个
+// 实例做首帧同步检测。两条路径共用 face_ 检测器与肤色中心 g_skinCb/g_skinCr，
+// 原先注释假设的「异步/同步互斥」只在单实例成立，并发时会让检测偶发失败
+// （mock_host B5/NaN 偶发 21/23 的根因之一）。串行化后单实例耗时不增。
+std::mutex& maskBuildMutex() {
+    static std::mutex m;
+    return m;
+}
+
+// ---- 1.4.0.0 新增：人脸防抖 / 丢检外推 / 块匹配 / 歪头搜索（M1/M2）----
+// 默认全部开启，环境变量或 beauty.ini 可 A/B 关闭：
+//   BEAUTY_STABILIZE=0  / ini stabilize=0   关闭脸框+关键点 EMA 防抖
+//   BEAUTY_MASK_VEL=0   / ini mask_vel=0    关闭丢检速度外推
+//   BEAUTY_MASK_TRK=0   / ini mask_trk=0    关闭 32x32 块匹配跟踪
+//   BEAUTY_ROLL_SEARCH=0/ ini roll_search=0 关闭歪头旋转检测搜索
+bool g_stabOn = true;
+bool g_maskVel = true;
+bool g_maskTrk = true;
+bool g_rollSearch = true;
+std::atomic<long> g_rollTries{0};   // 诊断：歪头搜索尝试次数
+std::atomic<long> g_rollHits{0};    // 诊断：歪头搜索成功次数
+std::atomic<long> g_trkTries{0};    // 诊断：块匹配尝试次数
+std::atomic<long> g_trkHits{0};     // 诊断：块匹配命中次数
+std::atomic<long> g_velHolds{0};    // 诊断：速度外推保持次数
+std::atomic<long> g_stabFrames{0};  // 诊断：防抖处理帧数
+std::atomic<long> g_boundsClamps{0}; // 诊断：丢检外推平移后 bounds_ 被夹回帧内或置空的次数
+int  g_gpuWarpMode = 2;    // M3：0=off 1=on 2=auto（默认 auto，失败回落 CPU）
+std::atomic<long> g_gpuWarpFrames{0};  // M3：GPU warp 成功帧数（按脸计）
+std::atomic<long> g_gpuWarpFalls{0};   // M3：GPU warp 失败回落次数
+int  g_gpuToneMode = 2;    // M3：GPU 色调 0=off 1=on 2=auto（失败回落 CPU toneColor）
+std::atomic<long> g_gpuToneFrames{0};  // M3：GPU 色调成功帧数
+std::atomic<long> g_gpuToneFalls{0};   // M3：GPU 色调失败回落次数
 
 // 羽化斜坡查表：ramp[dist * 65 + fe] = smoothstep(dist/fe) × 256。
 //
@@ -1404,6 +1443,36 @@ public:
             if (const char* s = getenv("BEAUTY_DET_REUSE")) g_detReuse = (atoi(s) != 0);
             if (const char* s = getenv("BEAUTY_DET_THR")) { double v = atof(s); if (v >= 0.0) g_detThr = v; }
             if (const char* s = getenv("BEAUTY_DET_AGE")) { int v = atoi(s); if (v >= 1 && v <= 64) g_detAge = v; }
+            // 1.4.0.0 M1/M2 开关：环境变量优先，其次 beauty.ini，默认开
+            auto cfgBool = [](const char* envKey, const char* iniKey, bool def) {
+                const char* e = getenv(envKey);
+                if (e && *e) return e[0] != '0';
+                const char* s = beautyCfgStr(iniKey, nullptr);
+                if (s && *s) return !(s[0] == '0' || !_stricmp(s, "off") || !_stricmp(s, "false"));
+                return def;
+            };
+            g_stabOn = cfgBool("BEAUTY_STABILIZE", "stabilize", true);
+            g_maskVel = cfgBool("BEAUTY_MASK_VEL", "mask_vel", true);
+            g_maskTrk = cfgBool("BEAUTY_MASK_TRK", "mask_trk", true);
+            g_rollSearch = cfgBool("BEAUTY_ROLL_SEARCH", "roll_search", true);
+            {
+                const char* gw = getenv("BEAUTY_GPU_WARP");
+                if (!gw || !*gw) gw = beautyCfgStr("gpu_warp", nullptr);
+                if (gw && *gw) {
+                    if (!_stricmp(gw, "off") || !strcmp(gw, "0")) g_gpuWarpMode = 0;
+                    else if (!_stricmp(gw, "on") || !strcmp(gw, "1")) g_gpuWarpMode = 1;
+                    else g_gpuWarpMode = 2;
+                }
+            }
+            {
+                const char* gt = getenv("BEAUTY_GPU_TONE");
+                if (!gt || !*gt) gt = beautyCfgStr("gpu_tone", nullptr);
+                if (gt && *gt) {
+                    if (!_stricmp(gt, "off") || !strcmp(gt, "0")) g_gpuToneMode = 0;
+                    else if (!_stricmp(gt, "on") || !strcmp(gt, "1")) g_gpuToneMode = 1;
+                    else g_gpuToneMode = 2;
+                }
+            }
             // 边缘门控灵敏度（0 = 关闭）。生产默认 10，这里只为离线复验留口子。
             const char* ek = getenv("BEAUTY_EDGE_K");
             if (ek && *ek) g_cfg.edgeK = atoi(ek);
@@ -1735,6 +1804,16 @@ public:
         asyncOn_ = on;
         if (!on) stopAsync();
     }
+    void setGpuWarp(int mode) override {
+        if (mode < 0) mode = 0;
+        if (mode > 2) mode = 2;
+        g_gpuWarpMode = mode;
+    }
+    void setGpuTone(int mode) override {
+        if (mode < 0) mode = 0;
+        if (mode > 2) mode = 2;
+        g_gpuToneMode = mode;
+    }
 
     bool process(int slot, const unsigned char* srcIn, unsigned char* dst,
                  int w, int h, const BeautySettings& s,
@@ -1924,6 +2003,8 @@ public:
         maskFresh_ = false;   // 新鲜度只对「到货那帧」有效，过了这帧就作废
 
         bool didSurface3 = false;
+        // GPU 磨皮是否已在着色器里融合应用了 smoothGain（成功时跳过 CPU amplifySmooth）
+        bool gpuSmoothAppliedGain = false;
         // v3.0.6：实际用于混合的强度。默认就等于 t —— 除「高斯档 + 轻磨皮」之外
         // 所有路径都满足 tBlend == t，因此逐字节不变。
         // 为什么需要它：surface3 分支有自己的 I（含 `smooth_mode==3` 的 ×0.55），
@@ -2073,6 +2154,9 @@ public:
                                      (blurRefillI >= g_cfg.blurRefillMinI);
                     bp.e = e;
                     bp.protectK = g_cfg.s3EyeK;
+                    // GPU 合成直接带上 smoothGain（与 CPU amplifySmooth 同表达式、同舍入），
+                    // 成功后外层不再跑整帧 CPU amplifySmooth。
+                    bp.gain = g_cfg.smoothGain;
 
                     // ---- P2：先试 GPU，失败当场回落 CPU ----
                     // 两者同签名、同语义（包括 dst 全帧有效），所以这里就是二选一，
@@ -2128,6 +2212,8 @@ public:
                                                     haveMask ? &mask_[0] : nullptr,
                                                     pr3, bp, s3roi, g_cfg.threads,
                                                     s3ScratchA_);
+                    } else {
+                        gpuSmoothAppliedGain = true;
                     }
                     // ---- 掩码诊断（1.1.2.0）--------------------------------------
                     // 目的只有一个：搞清楚 ROI 为什么能涨到画面的 74%x88%。
@@ -2240,8 +2326,12 @@ public:
                 // 不能再走 blendWithMask —— 否则 skin 与 t 会被应用两遍。
                 // v3.0.7：磨皮强度增益走 amplifySmooth（外推 dst−src），
                 // 只给这条重建路径用 —— 见下面 tBlend 处的说明。
-                beautycore::amplifySmooth(src, dst, w, h, g_cfg.smoothGain,
-                                          g_cfg.threads);
+                // GPU 磨皮成功时 smoothGain 已在 CSCompose 内融合，跳过整帧 CPU 后处理；
+                // CPU 路径与非 band 路径仍走 amplifySmooth（保持逐字节不变）。
+                if (!gpuSmoothAppliedGain) {
+                    beautycore::amplifySmooth(src, dst, w, h, g_cfg.smoothGain,
+                                              g_cfg.threads);
+                }
             } else if (haveMask) {
                 const unsigned char* pr =
                     (protect_.size() == (size_t)w * h) ? &protect_[0] : nullptr;
@@ -2299,9 +2389,27 @@ public:
                 // 即使系数为 0 也会把 G 通道改动 ±1（实测 blur00 用例里 6.7 万
                 // 像素、最大差 1，全在脸框内）—— 那就破坏了「面板全 0 = 逐字节
                 // 透传」这条契约，也让逐字节基线里 blur00 不再是纯拷贝。
-                if (cv > 0.0f || wv > 0.0f || rv > 0.0f)
-                    beautycore::toneColor(dst, w, h, &mask_[0], bounds_,
-                                          cv, wv, rv, g_cfg.threads);
+                if (cv > 0.0f || wv > 0.0f || rv > 0.0f) {
+                    // M3：优先 D3D11 compute shader（与 CPU 同表同口径），
+                    // 未初始化/显存/纹理失败回落 CPU toneColor。
+                    bool toneGpuDone = false;
+                    if (g_gpuToneMode != 0 && mask_.size() >= (size_t)w * (size_t)h) {
+                        if (gpuBeautyInit()) {
+                            GpuBeautyRoi groi{bounds_.x0, bounds_.y0, bounds_.x1, bounds_.y1};
+                            GpuBeautyTiming gt{};
+                            if (gpuBeautyToneRoi(dst, &mask_[0], w, h, groi,
+                                                 cv, wv, rv, &gt)) {
+                                diagInc(g_gpuToneFrames);
+                                toneGpuDone = true;
+                            } else {
+                                diagInc(g_gpuToneFalls);
+                            }
+                        }
+                    }
+                    if (!toneGpuDone)
+                        beautycore::toneColor(dst, w, h, &mask_[0], bounds_,
+                                              cv, wv, rv, g_cfg.threads);
+                }
             }
 
             // 五官局部五项：妆容层，放在磨皮与美白之后（理由见 applyFaceRegions
@@ -2458,15 +2566,30 @@ public:
             wp.eye = clampi01((float)(s.panel[P_BIG_EYE] / 100.0));
             wp.chin = clampi01((float)(s.panel[P_CHIN] / 100.0));
             if (wp.thin > 0.0f || wp.eye > 0.0f || wp.chin > 0.0f) {
-                // 逐脸处理。多张脸时 ROI 互不重叠（检测框本身就不会大面积交叠），
-                // 所以串行就地修改是安全的。
-                // v3.0.5：必须把帧行序传下去。三项里「嘴在眼下、下巴在嘴下」
-                // 是有方向的语义，faces_ 里的 y 是缓冲行号，不告诉 warpFace
-                // 行序就会把瘦脸压到眉眼、下巴压到发际线（大眼是径向的，
-                // 所以它是三项里唯一「看起来正常」的一个）。
-                for (size_t i = 0; i < faces_.size(); i++)
-                    beautycore::warpFace(dst, w, h, faces_[i], wp, warpScratch_,
-                                         imgBottomUp_);
+                // M3：新算法优先走 D3D11 compute shader（共享 WarpPlan），
+                // 初始化失败/纹理失败/旧算法时逐脸回落 CPU warpFace。
+                const bool tryGpu = (g_gpuWarpMode != 0) && beautycore::warpAlgoIsNew();
+                const bool gpuReady = tryGpu && gpuBeautyInit();
+                for (size_t i = 0; i < faces_.size(); i++) {
+                    bool gpuDone = false;
+                    if (gpuReady) {
+                        beautycore::WarpPlan plan;
+                        if (beautycore::buildWarpPlan(faces_[i], wp, w, h,
+                                                      imgBottomUp_, plan)) {
+                            GpuBeautyTiming gt{};
+                            if (gpuBeautyWarpV2Roi(plan, dst, w, &gt)) {
+                                diagInc(g_gpuWarpFrames);
+                                gpuDone = true;
+                            } else {
+                                diagInc(g_gpuWarpFalls);
+                            }
+                        }
+                    }
+                    if (!gpuDone) {
+                        beautycore::warpFace(dst, w, h, faces_[i], wp, warpScratch_,
+                                             imgBottomUp_);
+                    }
+                }
             }
         }
 
@@ -2497,11 +2620,18 @@ public:
         if (frameNo_ <= 2 || (frameNo_ % 30) == 0) {
             NALOG(BEAUTY_LOG_INFO,
                   "帧分解 %dx%d 掩码=%.2f 磨皮=%.2f 色调=%.2f 回填=%.2f 美形=%.2f"
-                  " 合计=%.2f ms | 工人掩码=%.2f 脸=%d 掩码=%d",
+                  " 合计=%.2f ms | 工人掩码=%.2f 脸=%d 掩码=%d"
+                  " | 防抖=%ld 歪头=%ld/%ld 跟踪=%ld/%ld 外推=%ld"
+                  " GPU形=%ld/%ld GPU调=%ld/%ld 夹框=%ld",
                   w, h,
                   tMask - t0, tSmooth - tMask, tTone - tSmooth,
                   tDetail - tTone, tEnd - tDetail, tEnd - t0,
-                  asyncMs_, lastFaces_, (int)maskValid_);
+                  asyncMs_, lastFaces_, (int)maskValid_,
+                  diagGet(g_stabFrames), diagGet(g_rollHits), diagGet(g_rollTries),
+                  diagGet(g_trkHits), diagGet(g_trkTries), diagGet(g_velHolds),
+                  diagGet(g_gpuWarpFrames), diagGet(g_gpuWarpFrames) + diagGet(g_gpuWarpFalls),
+                  diagGet(g_gpuToneFrames), diagGet(g_gpuToneFrames) + diagGet(g_gpuToneFalls),
+                  diagGet(g_boundsClamps));
         }
 
         // ---- 诊断导出（1.1.2.1）：BEAUTY_DUMP_OUT=<目录> --------------------
@@ -2823,6 +2953,263 @@ private:
         long long tileA = 0;
     };
 
+    // =====================================================================
+    // 1.4.0.0 人脸稳定 / 丢检跟踪（M1 stabilizeFaces + M2 三项）
+    // =====================================================================
+    // 这些状态与 detFaces_ 一样挂在 CoreEngine 上：buildMaskInto 在同步路径
+    // 由渲染线程调用、在异步路径由唯一 worker 调用，两条路径互斥。
+    static float faceIoU(const beautycore::FaceBox& a, const beautycore::FaceBox& b) {
+        const float x0 = a.x > b.x ? a.x : b.x;
+        const float y0 = a.y > b.y ? a.y : b.y;
+        const float ax1 = a.x + a.w, bx1 = b.x + b.w;
+        const float ay1 = a.y + a.h, by1 = b.y + b.h;
+        const float x1 = ax1 < bx1 ? ax1 : bx1;
+        const float y1 = ay1 < by1 ? ay1 : by1;
+        const float iw = x1 - x0, ih = y1 - y0;
+        if (iw <= 0.0f || ih <= 0.0f) return 0.0f;
+        const float inter = iw * ih;
+        const float uni = a.w * a.h + b.w * b.h - inter;
+        return uni > 1e-6f ? inter / uni : 0.0f;
+    }
+
+    // Mac 1.3.6.0 的 CoreEngine::stabilizeFaces 解码实现：
+    //   · 与上一帧脸框按 IoU 0.55 配对；
+    //   · 自适应 EMA α = 0.25 ~ 1.0（重合度越高 α 越小、越稳）；
+    //   · 尺寸/宽高比剧变（>35% / >0.30）时重置，直接采纳新框；
+    //   · 框与 5 个关键点一起平滑，保证 warp 用的几何不逐帧抖动。
+    void stabilizeFaces(std::vector<beautycore::FaceBox>& faces) {
+        if (!g_stabOn) {
+            stabPrev_ = faces;
+            return;
+        }
+        if (faces.empty()) {
+            stabPrev_.clear();
+            return;
+        }
+        if (stabPrev_.empty()) {
+            stabPrev_ = faces;
+            return;
+        }
+        diagInc(g_stabFrames);
+        std::vector<beautycore::FaceBox> out(faces);
+        std::vector<char> used(stabPrev_.size(), 0);
+        for (size_t i = 0; i < faces.size(); i++) {
+            const beautycore::FaceBox& nf = faces[i];
+            int best = -1;
+            float bestIou = 0.0f;
+            for (size_t j = 0; j < stabPrev_.size(); j++) {
+                if (used[j]) continue;
+                const float iou = faceIoU(nf, stabPrev_[j]);
+                if (iou > bestIou) { bestIou = iou; best = (int)j; }
+            }
+            if (best < 0 || bestIou < 0.55f) continue;
+            used[best] = 1;
+            const beautycore::FaceBox& pr = stabPrev_[best];
+            const float pw = pr.w > 1.0f ? pr.w : 1.0f;
+            const float ph = pr.h > 1.0f ? pr.h : 1.0f;
+            const float nw = nf.w > 1.0f ? nf.w : 1.0f;
+            const float nh = nf.h > 1.0f ? nf.h : 1.0f;
+            if (fabsf(nw - pr.w) > 0.35f * pw || fabsf(nh - pr.h) > 0.35f * ph ||
+                fabsf(nw / nh - pw / ph) > 0.30f) {
+                out[i] = nf;   // 尺寸剧变：重置，不做平滑
+                continue;
+            }
+            float alpha = 0.25f + 0.75f * (1.0f - bestIou) / 0.45f;
+            if (alpha < 0.25f) alpha = 0.25f;
+            if (alpha > 1.0f) alpha = 1.0f;
+            beautycore::FaceBox r = nf;
+            r.x = pr.x + (nf.x - pr.x) * alpha;
+            r.y = pr.y + (nf.y - pr.y) * alpha;
+            r.w = pr.w + (nf.w - pr.w) * alpha;
+            r.h = pr.h + (nf.h - pr.h) * alpha;
+            if (nf.hasKps && pr.hasKps) {
+                for (int k = 0; k < 10; k++)
+                    r.kps[k] = pr.kps[k] + (nf.kps[k] - pr.kps[k]) * alpha;
+                r.hasKps = true;
+            } else {
+                r.hasKps = nf.hasKps;
+            }
+            out[i] = r;
+        }
+        stabPrev_ = out;
+        faces = out;
+    }
+
+    // 从当前帧在脸心周围取 32x32 灰度模板（每格 2x2 平均，覆盖 64x64 px）。
+    void buildTrackTemplate(const unsigned char* src, int w, int h,
+                            const beautycore::FaceBox& f) {
+        trkTemplate_.assign(32 * 32, 128);
+        trkCx_ = f.x + f.w * 0.5f;
+        trkCy_ = f.y + f.h * 0.5f;
+        for (int j = 0; j < 32; j++) {
+            const int by = (int)floorf(trkCy_ - 32.0f + j * 2.0f);
+            for (int i = 0; i < 32; i++) {
+                const int bx = (int)floorf(trkCx_ - 32.0f + i * 2.0f);
+                int sum = 0, cnt = 0;
+                for (int yy = 0; yy < 2; yy++) for (int xx = 0; xx < 2; xx++) {
+                    const int x = bx + xx, y = by + yy;
+                    if (x < 0 || y < 0 || x >= w || y >= h) continue;
+                    const unsigned char* p = src + ((size_t)y * w + x) * 4;
+                    sum += (66 * p[0] + 129 * p[1] + 25 * p[2]) >> 8;
+                    cnt++;
+                }
+                trkTemplate_[(size_t)j * 32 + i] = cnt ? (unsigned char)(sum / cnt) : 128;
+            }
+        }
+        trkValid_ = true;
+    }
+
+    // OBS 3.3.12 的 32x32 块匹配：在上一帧模板中心 ±12px 内找 SAD 最小的位移。
+    // 平均 SAD < 14 才接受（与 OBS trkSearch 同阈值口径）。
+    bool runBlockMatch(const unsigned char* src, int w, int h) {
+        if (!g_maskTrk || !trkValid_ || trkTemplate_.size() != 1024) return false;
+        diagInc(g_trkTries);
+        int bestSad = 1 << 30, bestDx = 0, bestDy = 0;
+        for (int dy = -12; dy <= 12; dy++) {
+            for (int dx = -12; dx <= 12; dx++) {
+                int sad = 0;
+                for (int j = 0; j < 32 && sad <= bestSad; j++) {
+                    const int baseY = (int)floorf(trkCy_ + dy - 32.0f + j * 2.0f);
+                    for (int i = 0; i < 32; i++) {
+                        const int baseX = (int)floorf(trkCx_ + dx - 32.0f + i * 2.0f);
+                        int sum = 0, cnt = 0;
+                        for (int yy = 0; yy < 2; yy++) for (int xx = 0; xx < 2; xx++) {
+                            const int x = baseX + xx, y = baseY + yy;
+                            if (x < 0 || y < 0 || x >= w || y >= h) continue;
+                            const unsigned char* p = src + ((size_t)y * w + x) * 4;
+                            sum += (66 * p[0] + 129 * p[1] + 25 * p[2]) >> 8;
+                            cnt++;
+                        }
+                        const int g = cnt ? sum / cnt : 128;
+                        sad += std::abs(g - (int)trkTemplate_[(size_t)j * 32 + i]);
+                        if (sad > bestSad) break;
+                    }
+                }
+                if (sad < bestSad) { bestSad = sad; bestDx = dx; bestDy = dy; }
+            }
+        }
+        if (bestSad / 1024.0f < 14.0f) {
+            holdDx_ = (float)bestDx;
+            holdDy_ = (float)bestDy;
+            holdShiftOk_ = true;
+            diagInc(g_trkHits);
+            return true;
+        }
+        return false;
+    }
+
+    // 歪头（roll）搜索：把上一帧脸周围一块方形区域按候选角度旋转后重新检测。
+    // 角度候选：粘住的 lastRollDeg_ 优先，然后 ±30/±45/±60/±75；每帧最多试 2 个，
+    // 轮转推进（OBS 的 roll sweep 预算思路）。
+    // crop 的行序与源缓冲一致（y 方向相同），所以 detect 仍传 flipY。
+    static void rotateCropAbout(const unsigned char* src, int w, int h,
+                                float cx, float cy, int S, bool flipY, float deg,
+                                std::vector<unsigned char>& crop) {
+        crop.assign((size_t)S * S * 4, 0);
+        const float th = deg * 3.14159265358979f / 180.0f;
+        const float c = cosf(th), sn = sinf(th);
+        const float s = flipY ? -1.0f : 1.0f;
+        const float half = (float)S * 0.5f;
+        for (int y = 0; y < S; y++) {
+            const float qy = (float)y + 0.5f - half;
+            unsigned char* row = &crop[(size_t)y * S * 4];
+            for (int x = 0; x < S; x++) {
+                const float qx = (float)x + 0.5f - half;
+                const float pX = qx * c - s * qy * sn;
+                const float pY = s * qx * sn + qy * c;
+                const float sx = cx + pX - 0.5f;
+                const float sy = cy + pY - 0.5f;
+                const int ix = (int)floorf(sx), iy = (int)floorf(sy);
+                if (ix < 0 || iy < 0 || ix + 1 >= w || iy + 1 >= h) continue;
+                const float fx = sx - ix, fy = sy - iy;
+                const unsigned char* p00 = src + ((size_t)iy * w + ix) * 4;
+                const unsigned char* p01 = p00 + 4;
+                const unsigned char* p10 = p00 + (size_t)w * 4;
+                const unsigned char* p11 = p10 + 4;
+                for (int ch = 0; ch < 4; ch++) {
+                    const float a = p00[ch] * (1.0f - fx) + p01[ch] * fx;
+                    const float b = p10[ch] * (1.0f - fx) + p11[ch] * fx;
+                    row[x * 4 + ch] = (unsigned char)(a * (1.0f - fy) + b * fy + 0.5f);
+                }
+            }
+        }
+    }
+
+    static void mapCropPtToSrc(float fcx, float fcy, int S, float cx, float cy,
+                               bool flipY, float deg, float& ox, float& oy) {
+        const float th = deg * 3.14159265358979f / 180.0f;
+        const float c = cosf(th), sn = sinf(th);
+        const float s = flipY ? -1.0f : 1.0f;
+        const float qx = fcx - (float)S * 0.5f;
+        const float qy = fcy - (float)S * 0.5f;
+        ox = cx + qx * c - s * qy * sn;
+        oy = cy + s * qx * sn + qy * c;
+    }
+
+    bool tryRollSearch(const unsigned char* src, int w, int h, bool flipY,
+                       std::vector<beautycore::FaceBox>& faces) {
+        if (!g_rollSearch || stabPrev_.empty()) return false;
+        float ccx = stabPrev_[0].x + stabPrev_[0].w * 0.5f;
+        float ccy = stabPrev_[0].y + stabPrev_[0].h * 0.5f;
+        const float fw = stabPrev_[0].w, fh = stabPrev_[0].h;
+        int S = (int)((fw > fh ? fw : fh) * 2.4f + 0.5f);
+        if (S < 160) S = 160;
+        const int minSide = w < h ? w : h;
+        if (S > minSide) S = minSide;
+        if (S < 64) return false;
+        // 把搜索中心夹到画面内，避免整块裁到画面外
+        const float hS = S * 0.5f;
+        if (ccx < hS) ccx = hS;
+        if (ccy < hS) ccy = hS;
+        if (ccx > w - hS) ccx = w - hS;
+        if (ccy > h - hS) ccy = h - hS;
+
+        float cand[3];
+        int nc = 0;
+        if (lastRollDeg_ != 0.0f) cand[nc++] = lastRollDeg_;
+        static const float kSweep[8] = {30.0f, -30.0f, 45.0f, -45.0f, 60.0f, -60.0f, 75.0f, -75.0f};
+        for (int k = 0; k < 2 && nc < 3; k++) {
+            const float a = kSweep[(rollSweepIdx_ + k) & 7];
+            if (a != lastRollDeg_) cand[nc++] = a;
+        }
+        std::vector<unsigned char> crop;
+        for (int ci = 0; ci < nc; ci++) {
+            const float deg = cand[ci];
+            diagInc(g_rollTries);
+            rotateCropAbout(src, w, h, ccx, ccy, S, flipY, deg, crop);
+            std::vector<beautycore::FaceBox> rf;
+            std::string rerr;
+            if (!face_.detect(&crop[0], S, S, rf, rerr, 0.6f, 0.3f, 4, flipY) || rf.empty())
+                continue;
+            faces.clear();
+            for (const auto& q : rf) {
+                beautycore::FaceBox b = q;
+                const float qcx = q.x + q.w * 0.5f, qcy = q.y + q.h * 0.5f;
+                float scx, scy;
+                mapCropPtToSrc(qcx, qcy, S, ccx, ccy, flipY, deg, scx, scy);
+                b.x = scx - q.w * 0.5f;
+                b.y = scy - q.h * 0.5f;
+                if (q.hasKps) {
+                    for (int p = 0; p < 5; p++) {
+                        float px, py;
+                        mapCropPtToSrc(q.kps[p * 2], q.kps[p * 2 + 1], S, ccx, ccy,
+                                       flipY, deg, px, py);
+                        b.kps[p * 2] = px;
+                        b.kps[p * 2 + 1] = py;
+                    }
+                }
+                faces.push_back(b);
+            }
+            if (!faces.empty()) {
+                lastRollDeg_ = deg;
+                diagInc(g_rollHits);
+                return true;
+            }
+        }
+        rollSweepIdx_ = (rollSweepIdx_ + 2) & 7;
+        return false;
+    }
+
     // 检测 + 肤色掩码 + 五官保护 + 包围盒，全部算进调用方给的缓冲。
     //
     // 刻意做成**只读 src、不碰任何成员**的函数：异步化时它整段跑在 worker 线程上，
@@ -2835,6 +3222,7 @@ private:
                        std::vector<beautycore::FaceBox>& fboxOut,
                        MaskStat& stOut, int& facesOut, std::string& msgOut,
                        bool flipY) {
+        std::lock_guard<std::mutex> mbLk(maskBuildMutex());
         // 1.2.8：掩码内部打点。BEAUTY_MASK_PROFILE=1 才启用，默认零开销
         // （只有 4 次 nowMsCore，不进任何像素循环）。日志一行：
         //   掩码分解 检测=.. memset=.. 肤色=.. 脸框+脖=.. 保护=.. 合计=..
@@ -2888,20 +3276,57 @@ private:
                 faces = detFaces_;
                 reused = true;
                 detAge_++;
-                g_detReuseHits++;
+                diagInc(g_detReuseHits);
             }
         }
+        if (stabW_ != w || stabH_ != h) {
+            stabPrev_.clear();
+            stabW_ = w; stabH_ = h;
+            trkValid_ = false;
+            velValid_ = false;
+            lastRollDeg_ = 0.0f;
+        }
+        holdShiftOk_ = false;
+        bool rollUsed = false;
         if (!reused) {
             if (!face_.detect(src, w, h, faces, ferr, 0.6f, 0.3f, 4, flipY) ||
                 faces.empty()) {
-                msgOut = ferr;
-                facesOut = 0;
-                return false;
+                // M2 歪头搜索：正常检测失败时按候选角度旋转脸周区域重检
+                if (!tryRollSearch(src, w, h, flipY, faces)) {
+                    // 丢检保持：块匹配模板定位，供 onDetectFailed 平移旧脸框
+                    runBlockMatch(src, w, h);
+                    msgOut = ferr;
+                    facesOut = 0;
+                    return false;
+                }
+                rollUsed = true;
+                ferr.clear();
             }
+            if (!rollUsed) lastRollDeg_ = 0.0f;
             detFaces_ = faces;
             detW_ = w; detH_ = h; detAge_ = 0; detValid_ = true;
             thumbOf(detThumb_);
         }
+        // M1：脸框 + 关键点 EMA 防抖（Mac 1.3.6.0 stabilizeFaces）
+        float prevCx = 0.0f, prevCy = 0.0f;
+        const bool hadPrev = !stabPrev_.empty();
+        if (hadPrev) {
+            prevCx = stabPrev_[0].x + stabPrev_[0].w * 0.5f;
+            prevCy = stabPrev_[0].y + stabPrev_[0].h * 0.5f;
+        }
+        stabilizeFaces(faces);
+        // M2：速度估计（真实检测/歪头搜索成功时才更新）
+        if (!reused && !faces.empty() && hadPrev) {
+            float nvx = faces[0].x + faces[0].w * 0.5f - prevCx;
+            float nvy = faces[0].y + faces[0].h * 0.5f - prevCy;
+            const float maxV = faces[0].w * 0.12f + 1.0f;
+            if (nvx > maxV) nvx = maxV;
+            if (nvx < -maxV) nvx = -maxV;
+            if (nvy > maxV) nvy = maxV;
+            if (nvy < -maxV) nvy = -maxV;
+            velX_ = nvx; velY_ = nvy; velValid_ = true;
+        }
+        if (!faces.empty()) buildTrackTemplate(src, w, h, faces[0]);
         facesOut = (int)faces.size();
         // 关键点要留给后续的「五官局部」五项用（亮眼/去黑眼圈/法令纹…都要位置）。
         // 在这里一次性交出去，而不是让那几项自己去调检测 —— 一帧只跑一次推理。
@@ -3198,7 +3623,6 @@ private:
                 if (wrow.size() < (size_t)w) wrow.assign((size_t)w, 0);
                 const int cxI = (int)cx;
                 const int maxHalf = (int)(f.w * kNeckSkinMaxHalf);
-                const int minHalf = (int)(f.w * kNeckSkinMinHalf);
                 int rowL = cxI - maxHalf;
                 int rowR = cxI + maxHalf + 1;
                 if (rowL < 0) rowL = 0;
@@ -3290,33 +3714,59 @@ private:
                         wrow[x] = (unsigned char)skinWeight(
                             row[x * 4 + 0], row[x * 4 + 1], row[x * 4 + 2]);
                     }
-                    int lo = cxI, hi = cxI;
-                    if (cxI < rowL || cxI >= rowR || wrow[cxI] == 0) {
-                        // 中心不是肤色（衣领挡住、下巴阴影）：这一行退回兜底宽度，
-                        // 落笔时 wrow 仍然会把非肤色挡掉，不会真的画上去。
-                        lo = cxI - minHalf;
-                        hi = cxI + minHalf;
-                    } else {
-                        int miss = 0;
-                        for (int x = cxI; x >= rowL; x--) {
-                            if (wrow[x]) { lo = x; miss = 0; }
-                            else if (++miss >= gap) break;
+                    // 逐行取「肤色连续段」，不再用 cx±minHalf 的固定矩形兜底。
+                    //
+                    // 旧逻辑：中心列不是肤色（头偏了、脖子不在脸框正中、头发/衣领
+                    // 盖住中线）就退回 [cx-minHalf, cx+minHalf] 硬矩形，并把羽化
+                    // 边缘钉在矩形边上。真实帧（1.4.0.0 用户截图，1080x1920）里
+                    // 中线落在右侧头发上，左半块胸口皮肤落在矩形左边界之外 →
+                    // 整块不磨皮也不美白，边界是「脸框底边 + 矩形左边」两条直线，
+                    // 观感就是一块矩形色块（用户标注的颈部/领口瑕疵）。
+                    //
+                    // 新逻辑：整行扫 [rowL,rowR)，按 wrow 取连续肤色段；段内允许
+                    // 不超过 bGap 像素的窄间隙（发丝、项链、皮肤褶皱、痣），间隙
+                    // 本身不落笔（painW 仍按 wrow==0 挡掉），只影响段范围与羽化。
+                    // 多段时优先「包含中心列」的段，其次选最宽的段（并列取离中心
+                    // 更近的）—— 选中的是脖子/胸口那块皮肤，而不是远处肤色背景。
+                    int lo = -1, hi = -1;
+                    {
+                        int bGap = (int)(f.w * 0.03f);
+                        if (bGap < 4) bGap = 4;
+                        int curLo = -1, curHi = -1, miss = 0;
+                        int bestWidth = -1, bestDist = 0;
+                        bool bestHasC = false;
+                        auto consider = [&](int a, int b) {
+                            const bool hasC = (cxI >= a && cxI <= b);
+                            const int wRun = b - a + 1;
+                            const int distC = (cxI < a) ? (a - cxI)
+                                             : (cxI > b ? (cxI - b) : 0);
+                            bool take = false;
+                            if (lo < 0) take = true;
+                            else if (hasC != bestHasC) take = hasC;
+                            else if (wRun != bestWidth) take = (wRun > bestWidth);
+                            else take = (distC < bestDist);
+                            if (take) {
+                                lo = a; hi = b;
+                                bestHasC = hasC; bestWidth = wRun; bestDist = distC;
+                            }
+                        };
+                        for (int x = rowL; x < rowR; x++) {
+                            if (wrow[x]) {
+                                if (curLo < 0) curLo = x;
+                                curHi = x;
+                                miss = 0;
+                            } else if (curLo >= 0) {
+                                if (++miss > bGap) {
+                                    consider(curLo, curHi);
+                                    curLo = -1; curHi = -1; miss = 0;
+                                }
+                            }
                         }
-                        miss = 0;
-                        for (int x = cxI; x < rowR; x++) {
-                            if (wrow[x]) { hi = x; miss = 0; }
-                            else if (++miss >= gap) break;
-                        }
-                        // 探到的范围太窄说明肤色被打断（胡须、镜框、阴影），
-                        // 按兜底宽度铺开，免得掩码被切成碎片。
-                        if (hi - lo < 2 * minHalf) {
-                            lo = cxI - minHalf;
-                            hi = cxI + minHalf;
-                        }
+                        if (curLo >= 0) consider(curLo, curHi);
                     }
+                    if (lo < 0) continue;         // 这一行没有肤色
                     if (lo < rowL) lo = rowL;
                     if (hi > rowR - 1) hi = rowR - 1;
-                    if (lo < 0) lo = 0;
                     bool any = false;
                     for (int x = lo; x <= hi; x++) {
                         int dBot;
@@ -3510,9 +3960,58 @@ private:
         lastFaces_ = 0;
         if (maskValid_ && maskHold_ < kMaskHold) {
             maskHold_++;
+            // M2 丢检保持：块匹配位移优先，其次速度外推（衰减 0.85）。
+            // 平移 faces_（warp 用）与 ROI 包围盒；掩码像素本身不重采样。
+            const char* tag = "";
+            if ((g_maskVel || g_maskTrk) && !faces_.empty()) {
+                float dx = 0.0f, dy = 0.0f;
+                bool haveShift = false;
+                if (g_maskTrk && holdShiftOk_) {
+                    dx = holdDx_; dy = holdDy_;
+                    velX_ = dx; velY_ = dy; velValid_ = true;
+                    holdShiftOk_ = false;
+                    haveShift = true;
+                    tag = " trk";
+                    diagInc(g_velHolds);
+                } else if (g_maskVel && velValid_) {
+                    dx = velX_; dy = velY_;
+                    velX_ *= 0.85f; velY_ *= 0.85f;
+                    haveShift = true;
+                    tag = " vel";
+                    diagInc(g_velHolds);
+                }
+                if (haveShift) {
+                    for (auto& f : faces_) {
+                        f.x += dx; f.y += dy;
+                        if (f.hasKps) {
+                            for (int p = 0; p < 5; p++) {
+                                f.kps[p * 2] += dx;
+                                f.kps[p * 2 + 1] += dy;
+                            }
+                        }
+                    }
+                    const int idx = (int)lroundf(dx), idy = (int)lroundf(dy);
+                    bounds_.x0 += idx; bounds_.x1 += idx;
+                    bounds_.y0 += idy; bounds_.y1 += idy;
+                    // 安全：平移后必须夹回帧内。toneColor（CPU）等下游按 bounds_
+                    // 直接逐行索引，越界会读写到缓冲外（脸贴边 + 丢检保持时）。
+                    if (stabW_ > 0 && stabH_ > 0) {
+                        const beautycore::RoiRect before = bounds_;
+                        if (bounds_.x0 < 0) bounds_.x0 = 0;
+                        if (bounds_.y0 < 0) bounds_.y0 = 0;
+                        if (bounds_.x1 > stabW_) bounds_.x1 = stabW_;
+                        if (bounds_.y1 > stabH_) bounds_.y1 = stabH_;
+                        if (bounds_.x1 <= bounds_.x0 || bounds_.y1 <= bounds_.y0)
+                            bounds_ = beautycore::RoiRect();
+                        if (bounds_.x0 != before.x0 || bounds_.y0 != before.y0 ||
+                            bounds_.x1 != before.x1 || bounds_.y1 != before.y1)
+                            diagInc(g_boundsClamps);
+                    }
+                }
+            }
             char b[128];
-            snprintf(b, sizeof(b), "detect lost, holding mask %d/%d",
-                     maskHold_, kMaskHold);
+            snprintf(b, sizeof(b), "detect lost, holding mask %d/%d%s",
+                     maskHold_, kMaskHold, tag);
             faceErr_ = b;
             return true;
         }
@@ -4053,6 +4552,18 @@ private:
     std::vector<unsigned char> detThumb_;
     int detW_ = 0, detH_ = 0, detAge_ = 0;
     bool detValid_ = false;
+    // ---- 1.4.0.0 人脸跟踪 / 防抖 / 丢检保持（M1/M2）----
+    std::vector<beautycore::FaceBox> stabPrev_;  // 上一帧稳定后的脸框
+    int stabW_ = 0, stabH_ = 0;
+    std::vector<unsigned char> trkTemplate_;    // 32x32 灰度模板（2x2 降采样）
+    float trkCx_ = 0.0f, trkCy_ = 0.0f;         // 模板中心（缓冲坐标）
+    bool trkValid_ = false;
+    float velX_ = 0.0f, velY_ = 0.0f;           // 脸心速度（像素/帧）
+    bool velValid_ = false;
+    float holdDx_ = 0.0f, holdDy_ = 0.0f;       // 本帧块匹配位移
+    bool holdShiftOk_ = false;
+    float lastRollDeg_ = 0.0f;                  // 粘住的歪头角度
+    int rollSweepIdx_ = 0;                      // 角度扫描轮转下标
     beautycore::RoiRect bounds_;   // 掩码包围盒（外扩 radius），随掩码一起更新
     bool maskValid_ = false;
     // 3.1.21：本次「启用以来」是否成功产出过掩码。只看第一次 —— 用它区分
@@ -4270,13 +4781,14 @@ private:
                 }
                 if (eye > 0.0f) {
                     const float g = g_cfg.regEyeGain * eye;
-                    // 眼白提亮。shade 给 0.35：眼白本来就接近饱和，按亮度加权
-                    // 之后高光不会继续被推（推过去就是一块死白，观感比不提更差）。
-                    // rx 从 0.075 放到 0.10：参考版的亮眼 bbox 宽 0.65 脸宽
-                    // （从内眼角一直盖到外眼角），0.075 只盖住瞳孔那一小块，
-                    // 眼白提亮不完整，观感是「两个亮点」而不是「眼睛变亮」。
-                    els.push_back({e0x, e0y, 0.100f, 0.055f, 0.0f, g, 0.35f, 0.35f});
-                    els.push_back({e1x, e1y, 0.100f, 0.055f, 0.0f, g, 0.35f, 0.35f});
+                    // 眼白提亮。bright=1：按「中高亮度 + 低彩度」门控（瞳孔/高光/
+                    // 眼周皮肤都不动）；bypass=1：绕过肤色掩码（眼白不是肤色，
+                    // 旧版 acc *= mw 会把亮眼几乎完全抵消）。shade 归 0，高光保护
+                    // 交给 bright 自带的亮度上限。rx 0.10 覆盖内外眼角之间的眼白。
+                    els.push_back({e0x, e0y, 0.100f, 0.055f, 0.0f, g, 0.0f, 0.35f,
+                                   1.0f, 1.0f});
+                    els.push_back({e1x, e1y, 0.100f, 0.055f, 0.0f, g, 0.0f, 0.35f,
+                                   1.0f, 1.0f});
                 }
                 if (pouch > 0.0f) {
                     // 3.1.22：去黑眼圈 = 双层椭圆（亮核 + 淡晕）。

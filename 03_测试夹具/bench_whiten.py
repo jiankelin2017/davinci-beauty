@@ -7,7 +7,7 @@ CPU 开销。本基准用同一帧、同一实例，只切换 color_level=0/100�
 
 用法：
     python bench_whiten.py [照片] [宽] [高] [重复次数]
-默认：~/Pictures/A7300538.jpg  1920 1080  5
+默认：04_验收工具/input_face.png  1920 1080  5
 环境变量：BEAUTY_OFX_DLL / BEAUTY_ENGINE_DIR（同 mock_host.py）
 """
 import ctypes
@@ -97,7 +97,7 @@ class Driver(object):
 
 
 def main():
-    photo = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~") + r"\Pictures\A7300538.jpg"
+    photo = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "..", "04_验收工具", "input_face.png")
     if not os.path.exists(photo):
         print("找不到照片：%s" % photo)
         return 2

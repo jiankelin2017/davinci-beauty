@@ -23,7 +23,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-DEFAULT_DIR = os.path.expanduser("~") + r"\Pictures"
+DEFAULT_DIR = os.environ.get("PHOTO_DIR", os.getcwd())
 
 
 def _cascade_path():

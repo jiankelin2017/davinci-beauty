@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Jian
+// Copyright (C) 2026 DaVinci Beauty contributors
 // beauty_region.cpp —— 人脸局部效果的几何层实现
 //
 // 设计要点（改动前先读）：
@@ -73,7 +73,7 @@ void applyEllipses(unsigned char* dst, int w, int h,
     // ---- 预计算 + 并集包围盒 -------------------------------------------
     // 旋转后椭圆的轴对齐包围盒取外接圆半径 max(rx,ry)，宁可多扫几行也不错杀。
     struct E {
-        float cx, cy, rx, ry, cosT, sinT, gain, shade, feather;
+        float cx, cy, rx, ry, cosT, sinT, gain, shade, feather, bright, bypass;
     };
     std::vector<E> v((size_t)n);
     float bx0 = 1e30f, by0 = 1e30f, bx1 = -1e30f, by1 = -1e30f;
@@ -93,6 +93,8 @@ void applyEllipses(unsigned char* dst, int w, int h,
         o.gain = e.gain;
         o.shade = clampf(e.shade, 0.0f, 1.0f);
         o.feather = clampf(e.feather, 0.0f, 0.95f);
+        o.bright = clampf(e.bright, 0.0f, 1.0f);
+        o.bypass = clampf(e.bypass, 0.0f, 1.0f);
         v[(size_t)used++] = o;
         const float r = (rx > ry) ? rx : ry;
         if (o.cx - r < bx0) bx0 = o.cx - r;
@@ -122,9 +124,9 @@ void applyEllipses(unsigned char* dst, int w, int h,
             const unsigned char* mrow = mask ? (mask + rowOff) : nullptr;
             for (int x = x0; x < x1; x++, p += 4) {
                 const float mw = mrow ? (float)mrow[x] * (1.0f / 255.0f) : 1.0f;
-                if (mw <= 0.0f) continue;
                 const float Y = 0.299f * p[0] + 0.587f * p[1] + 0.114f * p[2];
-                float acc = 0.0f;
+                float acc = 0.0f;   // 普通贡献（最后统一乘皮肤掩码 mw）
+                float accB = 0.0f;  // 旁路贡献（已乘各自的 max(mw, bypass*软边)）
                 // 像素**中心**坐标（x+0.5 / y+0.5）。椭圆中心是连续坐标
                 // （faceX + cx·faceW），用整数像素索引会整体偏半个像素 ——
                 // 对小而锐的特征（眼袋）这一下就够让效果明显偏一半。
@@ -143,11 +145,38 @@ void applyEllipses(unsigned char* dst, int w, int h,
                     // 软边：内圈满强度，外圈 smoothstep 归零（避免硬边台阶）
                     const float fall = 1.0f - smoothStep(e.feather, 1.0f, d);
                     float g = e.gain * fall;
+                    if (e.bright > 0.0f) {
+                        // 亮眼门控：眼白是「中高亮度 + 低彩度」；
+                        //  · 亮度下限挡瞳孔/睫毛（暗），上限挡高光（避免死白）；
+                        //  · 彩度上限挡眼周皮肤（肤色饱和度高，不该被当成眼白提亮）。
+                        const float yn = Y * (1.0f / 255.0f);
+                        const float wl = smoothStep(0.16f, 0.40f, yn) *
+                                         (1.0f - smoothStep(0.88f, 0.985f, yn));
+                        const int mx = std::max((int)p[0], std::max((int)p[1], (int)p[2]));
+                        const int mn = std::min((int)p[0], std::min((int)p[1], (int)p[2]));
+                        const float sat = mx > 0 ? (float)(mx - mn) / (float)mx : 0.0f;
+                        // 彩度只做「偏好」不做「否决」：干净素材上眼白低彩度（≈0.1）拿
+                        // 满权重、眼周皮肤（≈0.35）拿 ~0.8；低质量/偏色/眼镜阴影素材上
+                        // 眼白彩度也能到 0.5~0.6（如 03_测试夹具/probe_in.raw 实测），
+                        // 若按彩度否决会整只眼都不亮（mock_host「空接线」即此因）。
+                        const float ws = 1.0f - 0.55f * smoothStep(0.18f, 0.60f, sat);
+                        const float wb = wl * ws;
+                        g *= (1.0f - e.bright) + e.bright * wb;
+                    }
                     if (e.shade > 0.0f) g *= (1.0f - e.shade * (Y * (1.0f / 255.0f)));
-                    acc += g;
+                    if (e.bypass > 0.0f) {
+                        // 肤色掩码对眼白/瞳孔判 0（不是肤色），直接乘会把亮眼掐掉。
+                        // 旁路量按椭圆自身软边羽化：边缘仍平滑归零，不会出硬边。
+                        float lim = e.bypass * fall;
+                        if (mw > lim) lim = mw;
+                        accB += g * lim;
+                    } else {
+                        acc += g;
+                    }
                 }
-                if (acc == 0.0f) continue;
-                acc *= mw;
+                float accT = acc * mw + accB;
+                if (accT == 0.0f) continue;
+                acc = accT;
                 // 上下限只为防御：参数写错时不要让整张脸爆掉
                 acc = clampf(acc, -48.0f, 48.0f);
                 for (int c = 0; c < 3; c++) {

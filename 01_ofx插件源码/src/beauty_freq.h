@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Jian
+// Copyright (C) 2026 DaVinci Beauty contributors
 #pragma once
 // ---------------------------------------------------------------------------
 // beauty_freq —— 高低频分离磨皮（频率分离）
@@ -140,6 +140,10 @@ void toneColor(unsigned char* dst, int w, int h,
 void toneWhitenRosy(unsigned char* dst, int w, int h,
                     const unsigned char* mask, const RoiRect& roi,
                     float whiten, float rosy, int threads);
+
+// M3 GPU 色调：把 toneColor 用的 5×3×17 清晰/美白表、17 点红润增量表、16 点 Bayer
+// 表按 GPU 常量缓冲布局打包成 560 个 float（布局见 gpu_beauty.cpp 的 kCsTone）。
+void toneLutPack(float* out);
 
 // 一站式：高斯拉低 + 幅度门控合成。scratch/low 由内部复用调用方缓冲。
 void highLowSmooth(const unsigned char* src, unsigned char* dst,

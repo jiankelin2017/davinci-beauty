@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Jian
+// Copyright (C) 2026 DaVinci Beauty contributors
 // gpu_smooth.cpp —— 磨皮生产路径的 D3D11 Compute 实现（P2）
 //
 // 设计动机、ROI 相位约束、外扩推导见 gpu_smooth.h 头注释。这里只记实现要点：
@@ -22,6 +22,7 @@
 // 画幅过小 —— 这些情况直接返回 false，由调用方走 CPU。宁可慢，不要静默错。
 
 #include "gpu_smooth.h"
+#include "beauty_pool.h"
 #include "beauty_log.h"
 
 #include <d3d11.h>
@@ -71,7 +72,7 @@ const char* kHlsl = R"HLSL(
 cbuffer P : register(b0)
 {
     float g_inv, g_sxw, g_syw;
-    float g_invT, g_I, g_e, g_eyeK;
+    float g_invT, g_I, g_e, g_eyeK, g_gain;
     int   g_imgRW, g_imgRH;
     int   g_pw, g_ph;
     int   g_planeW, g_planeH;
@@ -381,7 +382,10 @@ void CSCompose(uint3 id : SV_DispatchThreadID)
         precise float res = c + (even - c) * g_I;
         precise float outv = c + (res - c) * keepEye;
         outv = clamp(outv, 0.0f, 255.0f);
-        o.x = (uint)(outv + 0.5f);
+        precise float d = (float)((uint)(outv + 0.5f));
+        precise float v = c + (d - c) * g_gain;
+        v = clamp(v, 0.0f, 255.0f);
+        o.x = (uint)(v + 0.5f);
     }
     {
         precise float c = (float)s.y;
@@ -392,7 +396,10 @@ void CSCompose(uint3 id : SV_DispatchThreadID)
         precise float res = c + (even - c) * g_I;
         precise float outv = c + (res - c) * keepEye;
         outv = clamp(outv, 0.0f, 255.0f);
-        o.y = (uint)(outv + 0.5f);
+        precise float d = (float)((uint)(outv + 0.5f));
+        precise float v = c + (d - c) * g_gain;
+        v = clamp(v, 0.0f, 255.0f);
+        o.y = (uint)(v + 0.5f);
     }
     {
         precise float c = (float)s.z;
@@ -403,7 +410,10 @@ void CSCompose(uint3 id : SV_DispatchThreadID)
         precise float res = c + (even - c) * g_I;
         precise float outv = c + (res - c) * keepEye;
         outv = clamp(outv, 0.0f, 255.0f);
-        o.z = (uint)(outv + 0.5f);
+        precise float d = (float)((uint)(outv + 0.5f));
+        precise float v = c + (d - c) * g_gain;
+        v = clamp(v, 0.0f, 255.0f);
+        o.z = (uint)(v + 0.5f);
     }
 
     g_dstTex[id.xy] = o;
@@ -421,7 +431,7 @@ enum { PL_C = 0, PL_B1, PL_B2, PL_AMP, PL_TMP, PL_COUNT };
 
 struct Cb {
     float inv, sxw, syw;
-    float invT, I, e, eyeK;
+    float invT, I, e, eyeK, gain;
     int   imgRW, imgRH;
     int   pw, ph;
     int   planeW, planeH;
@@ -429,7 +439,9 @@ struct Cb {
     int   r;
     int   gwpSq, halfRes;
     int   imgX0, imgY0;
+    float pad0, pad1, pad2;   // 尾部填充到 16 字节对齐（D3D11 常量缓冲要求）
 };
+static_assert(sizeof(Cb) == 96, "Cb 必须 16 字节对齐且字段偏移与 HLSL 一致");
 
 std::mutex g_mtx;
 bool  g_tried = false;
@@ -520,6 +532,7 @@ struct PendingResult {
     // 用 == 已经足够，且不会因为 eps 选大选小放走真正的变化。
     // 只放**用户可调的标量**，不放 bbox：真人脸框每帧都会动，放进去流水线就永不触发。
     float     T = 0, I = 0, e = 0, protectK = 0, gwp = 0, f1 = 0, f2 = 0, fa = 0;
+    float     gain = 1.0f;
     int       passes = 0;
     bool      halfRes = false;
 };
@@ -1108,19 +1121,22 @@ bool blitStageToDst(int slot, int ox0, int oy0, int ox1, int oy1,
     if (dst != src) {
         const size_t stride = (size_t)w * 4;
         if (oy0 > 0)
-            std::memcpy(dst, src, (size_t)oy0 * stride);
+            beautycore::parallelCopyRect(dst, stride, src, stride, stride, oy0);
         if (oy1 < h)
-            std::memcpy(dst + (size_t)oy1 * stride, src + (size_t)oy1 * stride,
-                        (size_t)(h - oy1) * stride);
-        for (int y = oy0; y < oy1; ++y) {
-            unsigned char* d = dst + (size_t)y * stride;
-            const unsigned char* s = src + (size_t)y * stride;
-            if (ox0 > 0)
-                std::memcpy(d, s, (size_t)ox0 * 4);
-            if (ox1 < w)
-                std::memcpy(d + (size_t)ox1 * 4, s + (size_t)ox1 * 4,
-                            (size_t)(w - ox1) * 4);
-        }
+            beautycore::parallelCopyRect(dst + (size_t)oy1 * stride, stride,
+                                         src + (size_t)oy1 * stride, stride,
+                                         stride, h - oy1);
+        const int midRows = oy1 - oy0;
+        if (ox0 > 0)
+            beautycore::parallelCopyRect(dst + (size_t)oy0 * stride, stride,
+                                         src + (size_t)oy0 * stride, stride,
+                                         (size_t)ox0 * 4, midRows);
+        if (ox1 < w)
+            beautycore::parallelCopyRect(dst + (size_t)oy0 * stride + (size_t)ox1 * 4,
+                                         stride,
+                                         src + (size_t)oy0 * stride + (size_t)ox1 * 4,
+                                         stride,
+                                         (size_t)(w - ox1) * 4, midRows);
     }
     *fillOut = nowMsQpc() - tf0;
 
@@ -1162,12 +1178,10 @@ bool blitStageToDst(int slot, int ox0, int oy0, int ox1, int oy1,
         }
         return false;
     }
-    for (int y = oy0; y < oy1; ++y) {
-        const unsigned char* s = (const unsigned char*)m.pData
-            + (size_t)(y - oy0) * m.RowPitch;
-        unsigned char* d = dst + (size_t)y * (size_t)w * 4;
-        std::memcpy(d + (size_t)ox0 * 4, s, (size_t)(ox1 - ox0) * 4);
-    }
+    beautycore::parallelCopyRect(dst + ((size_t)oy0 * (size_t)w + (size_t)ox0) * 4,
+                                 (size_t)w * 4,
+                                 (const unsigned char*)m.pData, m.RowPitch,
+                                 (size_t)(ox1 - ox0) * 4, oy1 - oy0);
     g_ctx->Unmap(g_stage[slot], 0);
     *copyOut = (nowMsQpc() - tm0) - *waitOut;
     return true;
@@ -1260,7 +1274,9 @@ bool gpuSmoothRgbBand(const unsigned char* src, unsigned char* dst,             
     const int imgRH = imgY1 - imgY0;
     if (imgRW <= 0 || imgRH <= 0) return false;
 
-    std::lock_guard<std::mutex> lk(g_mtx);
+    // 2d：并发争用不排队，拿不到锁直接回落 CPU（surface3RgbBand 与 GPU 版逐字节等价）。
+    std::unique_lock<std::mutex> lk(g_mtx, std::try_to_lock);
+    if (!lk.owns_lock()) return false;
     // 注意 g_ready 必须在这里赋值：早期写成 `if (!g_ready && !createDevice()) return false;`
     // —— createDevice 成功了但 g_ready 仍是 false，于是**每次调用都重建一个设备**，
     // 覆盖 g_dev 的同时 ensureResources 因「尺寸没变」直接返回，留下一批属于旧设备的
@@ -1318,6 +1334,7 @@ bool gpuSmoothRgbBand(const unsigned char* src, unsigned char* dst,             
     const bool sameParams = g_pend.T == p.T && g_pend.I == p.I && g_pend.e == p.e &&
                             g_pend.protectK == p.protectK && g_pend.gwp == p.gwp &&
                             g_pend.f1 == p.f1 && g_pend.f2 == p.f2 && g_pend.fa == p.fa &&
+                            g_pend.gain == p.gain &&
                             g_pend.passes == passes && g_pend.halfRes == (p.halfRes != 0);
     const bool sameRect = g_pend.ox0 == ox0 && g_pend.oy0 == oy0 &&
                           g_pend.ox1 == ox1 && g_pend.oy1 == oy1;
@@ -1376,9 +1393,12 @@ bool gpuSmoothRgbBand(const unsigned char* src, unsigned char* dst,             
             return false;
         }
         upMapMs += nowMsQpc() - tm;
-        for (int y = 0; y < imgRH; ++y) {
-            const unsigned char* s = src + ((size_t)(imgY0 + y) * (size_t)w + (size_t)imgX0) * 4;
-            std::memcpy((unsigned char*)m.pData + (size_t)y * m.RowPitch, s, (size_t)imgRW * 4);
+        {
+            const unsigned char* s =
+                src + ((size_t)imgY0 * (size_t)w + (size_t)imgX0) * 4;
+            beautycore::parallelCopyRect((unsigned char*)m.pData, m.RowPitch,
+                                         s, (size_t)w * 4,
+                                         (size_t)imgRW * 4, imgRH);
         }
         g_ctx->Unmap(g_packSrc[g_slot], 0);
         ta = nowMsQpc();                // 源图搬运结束（掩码打包开始）
@@ -1404,15 +1424,15 @@ bool gpuSmoothRgbBand(const unsigned char* src, unsigned char* dst,             
                 return false;
             }
             upMapMs += nowMsQpc() - tm2;
-            for (int y = 0; y < imgRH; ++y) {
-                unsigned char* d = (unsigned char*)m.pData + (size_t)y * m.RowPitch;
-                if (srcPlane) {
-                    const unsigned char* s = srcPlane
-                        + (size_t)(imgY0 + y) * (size_t)w + (size_t)imgX0;
-                    std::memcpy(d, s, (size_t)imgRW);
-                } else {
-                    std::memset(d, fill, (size_t)imgRW);
-                }
+            if (srcPlane) {
+                const unsigned char* s =
+                    srcPlane + (size_t)imgY0 * (size_t)w + (size_t)imgX0;
+                beautycore::parallelCopyRect((unsigned char*)m.pData, m.RowPitch,
+                                             s, (size_t)w,
+                                             (size_t)imgRW, imgRH);
+            } else {
+                beautycore::parallelFillRect((unsigned char*)m.pData, m.RowPitch,
+                                             fill, (size_t)imgRW, imgRH);
             }
             g_ctx->Unmap(tex, 0);
         }
@@ -1434,6 +1454,7 @@ bool gpuSmoothRgbBand(const unsigned char* src, unsigned char* dst,             
         cb.I = (p.I < 0.0f) ? 0.0f : ((p.I > 1.0f) ? 1.0f : p.I);
         cb.e = (p.e < 0.0f) ? 0.0f : ((p.e > 1.0f) ? 1.0f : p.e);
         cb.eyeK = (p.protectK < 0.0f) ? 0.0f : ((p.protectK > 100.0f) ? 1.0f : p.protectK / 100.0f);
+        cb.gain = p.gain;
         cb.imgRW = imgRW; cb.imgRH = imgRH;
         cb.pw = pw; cb.ph = ph;
         cb.planeW = ww; cb.planeH = wh;
@@ -1535,6 +1556,7 @@ bool gpuSmoothRgbBand(const unsigned char* src, unsigned char* dst,             
         g_pend.owner  = owner;
         g_pend.T = p.T; g_pend.I = p.I; g_pend.e = p.e; g_pend.protectK = p.protectK;
         g_pend.gwp = p.gwp; g_pend.f1 = p.f1; g_pend.f2 = p.f2; g_pend.fa = p.fa;
+        g_pend.gain = p.gain;
         g_pend.passes = passes; g_pend.halfRes = (p.halfRes != 0);
 
         // ⑤ 的采样签名。帧头若已按「同一个矩形」采过，直接换过去 —— 省掉每帧一次

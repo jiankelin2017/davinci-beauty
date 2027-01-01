@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Jian
+// Copyright (C) 2026 DaVinci Beauty contributors
 #pragma once
 #include <vector>
 #include "beauty_smooth.h"   // RoiRect
@@ -33,6 +33,10 @@ struct Ellipse {
     float gain;      // 中心处最大亮度增量（灰阶，可负 = 压暗）
     float shade;     // 0..1：按 (1 - shade*Y/255) 加权，越大越只提亮暗部
     float feather;   // 0..1：d < feather 处满强度，d = 1 处归零
+    // 以下两项是 v1.4.0.0 追加；旧调用只写前 8 项，聚合初始化时自动补 0，
+    // 行为与旧版逐字节一致。
+    float bright;    // 0..1：亮眼专用门控（低彩度 + 中高亮度才提亮，瞳孔/高光/皮肤不动）
+    float bypass;    // 0..1：旁路肤色掩码的强度（按椭圆自身软边羽化，边缘仍平滑归零）
 };
 
 // 把 n 个椭圆叠加作用到 dst 上（加法，逐通道同量 → 不动色相）。

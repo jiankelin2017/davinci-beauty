@@ -1,6 +1,6 @@
 # CHANGELOG —— DaVinci Beauty OFX
 
-> 适用代码版本：1.3.6.0 ｜ 状态：Active ｜ 最后更新：2026-11-08 ｜ 维护人：Jian ｜ 替代文档：`docs/history/history-progress-1x.md`（过程记录，非结论）
+> 适用代码版本：1.4.0.0 ｜ 状态：Active ｜ 最后更新：2027-01-01 ｜ 维护人：DaVinci Beauty 贡献者 ｜ 替代文档：`docs/history/history-progress-1x.md`（过程记录，非结论）
 
 **怎么读这份文件**：只记「用户能看出来的变化」和「画面是否改变」。调参、打点、诊断开关这类内部改动合并成一行。想要当时的原始过程、报错、逐帧数据，去 `docs/history/history-progress-1x.md`（按时间倒序，4600+ 行）。
 
@@ -10,7 +10,101 @@
 
 ---
 
-## 当前版本 1.3.6.0（2026-11-08）— 美白门控的数据竞争
+## 当前版本 1.4.0.0（2027-01-01）— M1/M2 融合 + GPU 美形/色调
+
+**一句话**：把 Mac 1.3.6.0 的防抖与 V 脸新算法、OBS 3.3.12 丢检跟踪 P0 项接进 Windows 版，并把新美形算法与色调（toneColor）搬到 D3D11 Compute Shader；美形强度映射改为饱和曲线压住满档。本轮只改本地文件，未 git 提交/上传。
+
+| 模块 | 内容 | 开关（env 优先 ini） |
+|---|---|---|
+| M1 防抖 | `stabilizeFaces`：IoU≥0.55 配对、α=0.25~1.0 自适应、框+5 关键点一起 EMA、尺寸剧变重置 | `BEAUTY_STABILIZE` / `stabilize`（默认开） |
+| M1 美形新算法 | 按 Mac 反汇编重写 `warpFace`（V 脸多段 smoothstep 位移场 + 下巴独立位移场）；旧算法完整保留在 `warpFaceOld` | `BEAUTY_WARP_ALGO=old` 回退 |
+| 强度饱和曲线 | 由 2.8× 线性改为 `f(t)=cap*(1-(1-t)^(scale/cap))`：t→0 斜率=scale（低档手感不变），t→1 收敛到 cap（面板 100 不再夸张变形），单调无折点、0→0 透传 | `BEAUTY_WARP_SCALE` / `warp_scale` 默认 2.8；`BEAUTY_WARP_CAP` / `warp_cap` 默认 1.2（0.05~3.2） |
+| M2 丢检跟踪 | 速度外推（衰减 0.85）、32×32 块匹配（±12 px，SAD<14）、歪头 roll 搜索（lastRoll 优先 + ±30/45/60/75°，每帧最多 2 个）、下巴变尖 | `BEAUTY_MASK_VEL` / `BEAUTY_MASK_TRK` / `BEAUTY_ROLL_SEARCH` / `BEAUTY_CHIN_SHARP`（默认开） |
+| M3 GPU 美形 | 新增 `kCsWarpV2` D3D11 Compute Shader 与共享 `WarpPlan`；CPU/GPU 同公式，失败逐脸回落 CPU；纹理池容量缓存（避免 EMA 脸框逐帧微动时重建纹理），上限 8192px，需求面积缩到容量 1/4 以下自动收缩，超限回落 CPU | `BEAUTY_GPU_WARP` / `gpu_warp`：off/on/auto（默认 auto） |
+| M3 GPU 色调 | 新增 `kCsBox`（H/V 盒式均值 R=24/R=3，整数除法）+ `kCsTone`（门控、Sobel 边缘、清晰→美白→红润 LUT 插值、Bayer4×4 抖动），LUT 由 `toneLutPack` 与 CPU 共用；与 CPU **逐字节一致**，失败回落 CPU；只开红润时跳过 4 趟盒式滤波 | `BEAUTY_GPU_TONE` / `gpu_tone`：off/on/auto（默认 auto）；日志帧分解尾追加 `GPU形=成功/总 GPU调=成功/总` |
+| M3 未完成 | GPU 掩码仍为 CPU：检测走 ORT，bundle 内 `onnxruntime.dll`（11,569,696 B）为 CPU 构建，无 `OrtSessionOptionsAppendExecutionProvider_DirectML` 导出、无 DirectML 运行时字符串；绘制本身仅约 2.7 ms 且在异步 worker 上。GPU 局部细节（region/detail，非默认开启）亦未移植。均留待替换运行时/专门轮次 | — |
+
+**验证**（本地，2027-01-01，加入曲线与 GPU 色调后复测）：
+- 逐字节基线：18 个用例中 17 个与 1.3.6.0 基线一致；`shape100` 因新算法 + 饱和曲线改变（新 CPU md5 `95cfc453…`；旧算法 `BEAUTY_WARP_ALGO=old` 仍逐字节等于旧基线 `2a34a190…`）。基线 18/18 PASS，acceptance 28 PASS / 0 FAIL（最终发版口径 34 项，见下方「正式版扫尾」）。
+- GPU/CPU 美形对比：`eye`/`chin` 逐字节一致；`shape`/`thin`/`shape_half` 仅 1 个像素差 1 LSB（HLSL sin 与 CPU sinf 的末位差）。基线走 BeautySelfTest 时强制 CPU（与强制同步检测同理），避免 md5 随机器是否带 GPU 变化。
+- GPU/CPU 色调对比（全图 + 裁切，共 12 组：仅美白/仅清晰/仅红润/三项混合/磨皮+美白/磨皮+三项）：全部 **maxdiff=0、0 像素差**；子进程 stderr 的 `GPU调=1/1` 证明实际走 GPU 未回落 CPU。自测同样默认强制 CPU（`BEAUTY_GPU_TONE=on` 保留 GPU 供对比）。
+- 性能（mock OFX 宿主，1080p 静帧 60 帧，中位数）：色调段 CPU 2.87 ms → GPU 1.08 ms（约 2.7×）；纯色调帧合计 3.46 → 1.89 ms；全链（磨皮 60+美形+色调）9.03 → 8.03 ms。GPU 色调与美形均无回落（`GPU调=60/60 GPU形=60/60`）。
+- 稳定性：1080p 异步检测 120 帧全参数跑测，120 帧全部返回 OK，`GPU形=120/120 GPU调=120/120`，无失败/错误日志，稳态合计约 6.2 ms/帧。
+- 真实 Resolve 21.2.2 端到端（最终构建 1080p 复测）：build=1.4.0.0、GPU 后端 CS5.0 编译通过、首帧管道自检不一致=0、`GPU调=2/2`；开/关效果导出静帧对比 223,885 像素变化（最大差 11，均差 0.37，bbox x500..964 y352..1020 在脸+脖区域），测试工程已删除并退出。
+- M2 多帧序列（mock OFX 宿主，640×394）：平移序列防抖生效（框位移 8.9→4.7 px）；噪声丢检序列速度外推 4 次；遮挡序列块匹配 4/4 命中；60° 歪头序列 roll 搜索 4/5 命中（关闭开关则 0/0 并退回外推）；异步检测路径同样通过。
+- 代码审查修复：丢检保持平移 `bounds_` 后未夹回帧内（脸贴边 + 丢检时 CPU `toneColor` 可能越界读写）——已在平移后夹取并把空框置空（新增 `夹框=` 诊断计数进帧分解日志），同时 `toneColor` 入口增加 ROI 防御夹取；`ensureTextures/ensureToneTextures` 补齐 SRV/UAV 空指针检查与容量上限/收缩；诊断计数器改 `std::atomic<long>`（relaxed）；GPU 全局互斥改 `try_lock` 冲突回落 CPU；掩码构建加互斥修多实例并发检测竞争；`mock_host.py` 默认强制同步检测。
+- 尚未完成：GPU 掩码/局部细节（原因见上表）；warp GPU/CPU 仍有 1 像素 1 LSB 残差；真机 Resolve 人工观感验收。
+
+### 同版顺带：GPU 美形着色器修正
+
+初版 `kCsWarpV2` 里局部变量 `vv` 遮蔽了 cbuffer 辅助函数 `vv()`，HLSL 编译报 X3005，实际一直被静默回落 CPU（日志出现「GPU 后端初始化失败」而 CPU/GPU 对比仍「一致」）。修正变量名后才真正跑在 GPU 上；同时给 D3DCompile 加 `D3DCOMPILE_IEEE_STRICTNESS`，把 shape 用例的逐像素差从 2~5 个像素降到 1~2 个。
+
+### 2027-01-01 第二轮：问题清单 1/2/3 类修复记录
+
+| 类别 | 项 | 处理 | 证据 |
+|---|---|---|---|
+| 1 | GPU 掩码 / GPU region(detail) | 未实施，记录阻塞 | 见上表「M3 未完成」：ORT 无 DirectML EP；绘制 2.7 ms 在异步 worker；region/detail 非默认 |
+| 2a | 诊断计数器非原子 | 已修：`std::atomic<long>` + relaxed `diagInc/diagGet` | 编译无警告、基线 18/18 |
+| 2b | GPU 纹理池只增不减 | 已修：`ensureTextures/ensureToneTextures` 上限 8192px；缓存面积 ≥4× 需求时释放收缩；超限返回 false 回落 CPU | 1080p/4K 基准与 GPU 对拍全过 |
+| 2c | warp GPU/CPU 1 LSB 差异 | 未消除：尝试共用 11 次 sin 多项式、8bit 定点双线性、`fp_contract(off)`、`D3DCOMPILE_SKIP_OPTIMIZATION` 后仍有 1~2 像素 1 LSB，已全部回退保留原实现 | CPU 基线 `shape100` 回到 `95cfc453…`；现存残差由 `gpu_parity.py` 按 max≤1/差异≤4 像素守住 |
+| 2d | GPU 全局互斥 | 已修：`gpuBeautyApplyRoi/WarpV2Roi/ToneRoi` 与 `gpuSmoothRgbBand` 改 `try_lock`，拿不到锁返回 false 回落 CPU（CPU/GPU 等价：磨皮与色调逐字节、美形差≤1 LSB） | 并发路径不再阻塞等待 |
+| 3 | 偶发 21/23 定性 | 已复现并修复：异步 worker 与另一实例首帧同步检测并发共用 `face_`/肤色中心；`mock_host` 又未固定异步开关。修复：`maskBuildMutex()` 串行化全部掩码构建；`mock_host.py` 默认 `BEAUTY_ASYNC_DETECT=0`（外部显式设置仍生效） | 连跑 20 次 23/23；外部强制 `BEAUTY_ASYNC_DETECT=1` 10/10；Resolve 退出后 3/3 |
+| 3 | GPU 对拍/边界回归/多分辨率基准进工具链 | 新增 `04_验收工具/gpu_parity.py`（接入 `acceptance.py` GPU 组）、`edge_regression.py`（边界组）、`bench_gpu.py`、`03_测试夹具/seq_host.py`（贴边序列 + 输出前后 16KB 哨兵） | acceptance **31 PASS / 0 FAIL / 0 WARN**；GPU 色调 12 组 ndiff=0；美形 3 组逐字节 + 2 组 1 像素 1 LSB；贴边左右各 32 帧 guard 全 ok、外推=4、夹框=4 |
+
+**最终构建验证（第三轮；md5 `fc860890…`，400,896 B；装机同字节。第四轮性能优化后最终产物见下节）**：
+- 基线 18/18；acceptance 31 PASS；mock_host 20 连跑 23/23；Resolve 退出后 3 连跑 23/23。
+- 1080p 60 帧基准（`bench_gpu.py`，帧分解中位数）：色调段 CPU 2.71 → GPU 1.21 ms（纯色调合计 3.34→1.80）；全链（磨皮 60+美形+色调）8.53→6.17 ms（`GPU形=60/60 GPU调=60/60`）。
+- 4K 30 帧基准：色调段 CPU 8.73 → GPU 3.05 ms（纯色调合计 11.21→6.28）；全链 24.62→21.00 ms（`GPU形=30/30 GPU调=30/30`）。
+
+---
+
+
+### 隐私清理（2027-01-01）
+
+- 清理仓库工作树（含 `docs/history`、`docs/archive`、`_archive`）中的个人署名、账号/链接、SSH 细节、本机绝对路径与个人照片路径；原个人署名统一替换为 `DaVinci Beauty contributors`。
+- 第三方声明只保留随包分发的 ONNX Runtime、YuNet、OpenFX 法定版权行与许可全文；仅公式参考、未分发代码或二进制的算法出处不再列具名上游。
+- 保留插件 ID `com.nama.davinci.beauty`、旧安装清理清单与现有测试人像夹具，避免破坏既有 Resolve 工程与逐字节基线。
+- 已移除本地 `.git/config` 的 remote 配置；按确认口径不重写提交历史。
+
+### 正式版扫尾（2027-01-01）
+
+- **许可补齐**：ONNX Runtime 官方 `ThirdPartyNotices.txt`（取自标签 `v1.20.1`，对应提交 `5c1b7ccbff7e5141c1da7a9d963d660e5741c319`，与 `onnxruntime.dll` 版本资源里的构建哈希一致）原样收录为根目录 `THIRD-PARTY-NOTICES-ONNXRUNTIME.txt`（338,538 字节，SHA-256 `cf7342f7ba482ef715ae58f5f497a8d3564fa255164175aea324cd293c5701a0`）。`install.bat`、`build_nsis.py`、`davincibeauty.nsi`、`davincibeauty_setup.py` 四处清单同步纳入；bundle、安装包与整合包均随带 `LICENSE`、`COPYRIGHT`、`THIRD-PARTY-NOTICES.md`、`THIRD-PARTY-NOTICES-ONNXRUNTIME.txt` 四个法定文件。
+- **验收扩展**：`acceptance.py` 由 31 项扩至 34 项 —— 装机组新增「许可文件齐全」，工程组补齐第四处 `davincibeauty_setup.py` 的必备资产与许可文件静态检查；`package.py` 的整合包补齐 4 个法定文件与当前验收期望项数；`验证沙箱安装.bat` 增查 4 个法定文件。
+- **正式包**：`05_安装包/build/DaVinciBeauty_Setup_v1.4.0.0.exe` 4,910,257 字节（4.68 MB），md5 `b378c3cb28cc363c530850bbf168c202`，SHA-256 `7b1e9e6754a4965fb980628fa8acd65acfb24e7a1ffd83e2b672289b95ae9451`（2027-01-01 第三轮三项修复后重打）；发布副本 `dist/DaVinciBeauty_Setup_v1.4.0.0.exe` 与 `dist/SHA256SUMS.txt`。`build.bat -NoInstall` 重编 DLL 为 400,896 字节、md5 `fc8608900b8fcf80baf9998b68fcafdd`。
+- **验证**：基线 18/18；acceptance 34 PASS / 0 FAIL / 0 WARN；正式安装包 `/S` 静默安装后 `Contents\Win64` 7 个文件与源文件同字节、注册表版本 1.4.0.0；沙箱包安装/卸载及 `--uninstall /S` 转发全过，真实 bundle 未受影响。
+
+### 2027-01-01 第三轮：用户截图三项修复（V 脸嘴角 / 美白颈部矩形 / 亮眼）
+
+用户真机 1080×1920 截图反馈三项问题：V 脸开启后嘴角仍留在轮廓外且脸颊折痕；美白 100 时颈部/领口/胸口出现矩形未美白色块；亮眼疑似无效。逐项取证并修复（源码改动 `beauty_warp.cpp`、`gpu_beauty.cpp`、`beauty_core.cpp`、`beauty_region.h/.cpp`、`ofx_plugin.cpp`）：
+
+| 问题 | 根因（证据） | 修复 | 复现验证（用户截图去标注后离线跑自测） |
+|---|---|---|---|
+| V 脸嘴角外露 | `warpFaceV2` 与 GPU `kCsWarpV2` 保护窗公式两端写反：`w2=1-0.68*ss01(...)`、`w3=1-0.72*ss01(...)`，椭圆中心 w=1（不保护）、边缘降到 0.28/0.32、椭圆外又跳回 1。嘴角 r3≈0.86 处 w3≈0.33 而紧邻脸颊 w3=1，位移从 ~5 px 跳到 15~28 px → 折痕/塌陷、嘴角被留在轮廓外 | CPU/GPU 同步改为 `w2=0.32+0.68*ss01(...)`、`w3=0.28+0.72*ss01(...)`（中心衰减最大、边缘平滑回 1） | 618×1108 满量程瘦脸：右侧脸颊折痕消失，下颌到嘴角轮廓连续，嘴角位于轮廓内 |
+| 美白颈部矩形瑕疵 | `buildMaskInto` 脖子通道（`g_maskShape&4`）在中心列 `wrow[cxI]==0`（本帧中线落在右侧头发上）或扫描宽度不足时退回固定矩形 `[cxI-minHalf,cxI+minHalf]`（minHalf=0.30×脸宽）并把羽化钉在矩形边上；矩形外真实胸口肤色掩码=0 → 不磨皮也不美白，边界为脸框底边+矩形两条直线 | 删除固定矩形兜底，改为整行 `[rowL,rowR)` 扫连续肤色段（允许 ≤max(4, 0.03×脸宽) 窄间隙；多段优先包含中心列，其次最宽段），羽化按选中段两侧计算；段内 wrow==0 的间隙仍不落笔 | 1080×1920、磨皮100/美白100/红润30：旧掩码在胸口 `x≈221..459 / y≈1208..1359` 整块为 0（旧输出该处 dY=+0），修复后掩码随肤色 40..255、该处 dY=+10..+18，放大对比图无矩形边界 |
+| 亮眼无效 | `applyEllipses` 统一 `acc *= mw`（肤色掩码），而眼白/瞳孔不是肤色（掩码≈0）→ 满量程仅 1047 px 改动>2 且 843 px 落在眼周皮肤，眼白只有 204 px（max +10） | `Ellipse` 追加 `bright`/`bypass`（旧聚合初始化自动补 0，旧行为逐字节不变）；亮眼椭圆 `bright=1`（亮度 0.16~0.40 下限 / 0.88~0.985 高光保护；彩度只做偏好权重 `1-0.55*smoothstep(0.18,0.60,sat)`，低质量/偏色素材上眼白彩度也可达 0.5~0.6，若按彩度否决会整只眼不亮）、`bypass=1`（按椭圆软边绕过肤色掩码）；`regEyeGain` 12→16；`ofx_plugin.cpp` 描述同步 | 618×1108 满量程：改动>2 像素 1687（max +16），其中眼白类（低彩度中高亮度）744 px（修复前 204）、眼周皮肤 893 px（落在眼椭圆内，修复前 843）、暗部 56 px；眼白提亮像素与幅度显著提升 |
+
+- 自测与基线工具：`BeautySelfTest` 补 `BEAUTY_ST_THREED/EYEBRIGHT/POUCH` 钩子；`baseline.py` 的 `_ST_ENV` 同步列入 3 个新钩子 + `BEAUTY_ST_RED`。
+- 基线重标（有意像素变化）：18 个用例全部重标并 18/18 PASS。脖子掩码修复使全部用例的颈部/胸口肤色覆盖变化（默认档含红润 30）；`shape100` 另含 V 脸保护窗变化。修复前后 DLL 在基线输入上的差异范围：`blur00` 17 px(max 1)、`blur62` 182 px(max 3)、`wh100` 1247 px(max 2) 全部在 y>420 脖子/胸口；`shape100` 6142 px(max 71) bbox x290..484/y367..569 在脸与嘴部。
+- 最终构建：DLL 400,896 B，md5 `fc8608900b8fcf80baf9998b68fcafdd`（`build.ps1 -NoInstall` 可复现）。
+- 正式包重打：`05_安装包/build/DaVinciBeauty_Setup_v1.4.0.0.exe` 4,910,257 字节（4.68 MB），md5 `b378c3cb28cc363c530850bbf168c202`，SHA-256 `7b1e9e6754a4965fb980628fa8acd65acfb24e7a1ffd83e2b672289b95ae9451`；`dist/` 副本与 `dist/SHA256SUMS.txt` 同步；解包核对内嵌 `DaVinciBeauty.ofx` md5 `fc860890…` 与构建一致。
+- 验收（2027-01-01 第三轮，最终构建）：基线 18/18 PASS；`mock_host.py` 23/23 PASS（`eye_bright` 单项满量程改动 0.15% 像素，MAD 0.00526，不再空接线）；`acceptance.py` **34 PASS / 0 FAIL / 0 WARN**（关闭 Resolve 后运行 `install.bat` 更新装机目录，bundle 与装机 `Contents\Win64` 7 个文件逐字节一致；GPU 色调逐字节、GPU 美形容差、边界回归均 PASS）。
+
+### 2027-01-01 第四轮：多核 CPU / GPU 渲染效率优化（像素逐字节不变）
+
+针对渲染耗时热点做三项优化，输出与第三轮逐字节一致（18 条基线全部保持原 md5，未重标）：
+
+| 优化 | 改动文件 | 做法 | 实测收益 |
+|---|---|---|---|
+| GPU 磨皮融合 `smoothGain` | `beauty_smooth.h`、`gpu_smooth.cpp`、`beauty_core.cpp` | `BandParams` 增 `gain`；`CSCompose` 三通道末尾按 CPU `amplifySmooth` 同表达式同舍入先取整 `d` 再算 `c+(d-c)*gain` clamp/取整；GPU 合成成功后跳过整帧 CPU `amplifySmooth`（CPU 路径不变）；`Cb` 尾部填充使常量缓冲 96 B 与 HLSL cbuffer 偏移一致 | 4K 稳态 A/B（90 帧取第 30/60/90 帧中位，旧/新 DLL 交替两次）：磨皮段 11.13→5.05 ms，全链合计 16.5→11.8 ms（约 −28%）；1080p 全链 GPU 色调 6.17→3.65 ms（−41%） |
+| GPU 传输 CPU 侧搬运并行 | `beauty_pool.h/.cpp`、`gpu_smooth.cpp`、`gpu_beauty.cpp` | 新增 `parallelIoThreads/parallelCopyRect/parallelFillRect`（持久池按行并行 memcpy/memset，默认 ≤8 执行体、总量 ≥512 KB 才进池，`BEAUTY_COPY_THREADS` 可覆盖）；接入磨皮上传/ROI 外补齐/回读、美形上传回读、色调掩码展开/帧上传/回读 | 4K 稳态 GPU 磨皮单帧：上传 1.91→1.45~1.68 ms、补齐 2.53→1.79~1.84 ms、回读拷贝 0.55→0.46~0.51 ms；磨皮 #30 合计 5.98→4.44~4.72 ms |
+| 色调权重门控并行 | `beauty_freq.cpp` | `toneColor` 的 `wbuf=wbuf*min(255,wsmall*4)/255` 逐像素循环改为按行 `runRows`（先取 thread_local 缓冲裸指针，避免 worker 访问各自未初始化副本）；整数运算与结果不变 | 4K 纯色调 CPU 合计 11.21→10.86 ms（中位，噪声内小改善）；1080p 3.34→3.22 ms |
+
+- **验证**：逐字节基线 18/18 PASS（未重标）；`gpu_parity.py` TONE PASS（全图+裁切 12 组 ndiff=0）、WARP PASS（shape/eye/chin 逐字节，thin/shape_half 1 像素 1 LSB 容差内）；`mock_host.py` 23/23 PASS（`eye_bright` 0.15% / MAD 0.00526 不变）；`acceptance.py` **34 PASS / 0 FAIL / 0 WARN**。单次运行抖动约 5~15%（4K 单次可达 ±20%），上表 4K 取三次中位、1080p 取两次均值。
+- **最终构建**：DLL 404,992 B，md5 `58aace3e4f825db1baeafd5ac80cd762`（`build.ps1 -NoInstall` 可复现）；`install.bat` 后 bundle 与装机 `Contents\Win64` 同字节，无 `.locked-*` 残留。
+- **正式包重打**：`05_安装包/build/DaVinciBeauty_Setup_v1.4.0.0.exe` 4,911,889 字节（4.68 MB），md5 `dd62af45d0cd53a46c3ad5275a791e55`，SHA-256 `c59aa181faf7bf0c099152a49dcff4de90d3c2a099549031b77d07a23926ba07`；`dist/` 副本与 `dist/SHA256SUMS.txt` 同步，解包核对内嵌 `DaVinciBeauty.ofx` md5 `58aace3e…`。
+- **性能文档**：`docs/reference/reference-performance.md` §5.5 基准表已按第四轮复测更新，新增 §5.6 记录三项优化与剩余瓶颈。
+
+## 1.3.6.0（2026-11-08）— 美白门控的数据竞争
 
 **一句话**：`toneColor()` 的 Sobel 边缘门控读的是**正被并行写入的 `dst`**，导致输出在 1% 量级上随机漂移；改成「先算边缘、再并行写回」。画面随之改变（0.2% 像素、最多 3 级），基线已重标。
 
@@ -28,13 +122,13 @@
 
 **没修的地方**：`clarityRgb()` 同样并行写 `dst`，但它只读自己那一像素，不构成竞争（已逐处核对）。
 
-产物：`DaVinciBeauty_Setup_v1.3.6.0.exe`（4,856,294 字节，md5 `50436e91…`），装机 DLL md5 `c89e2daa…`。**同版随后因标识符改名重出**（见本节末），现为 4,857,026 字节、md5 `d3ab6f1d…`、DLL `8736d185…`。
+产物（历史）：`DaVinciBeauty_Setup_v1.3.6.0.exe`（4,856,294 字节，md5 `50436e91…`），装机 DLL md5 `c89e2daa…`。**同版随后因标识符改名重出**（见本节末），现为 4,857,026 字节、md5 `d3ab6f1d…`、DLL `8736d185…`。
 
 验证：编译 0 error 0 warning、连编两次 md5 恒为 `c89e2daa…`；`baseline.py update` 一次通过（**不再需要** `BEAUTY_INFER_THREADS=1` 这个临时绕法）；`check` 连跑两次 18/18；`acceptance.py` 全量 PASS 28。
 
 ### 同版顺带：`P_*` 枚举合并成一份（零字节变化）
 
-面板枚举原来有**两份**：`beauty_params.h`（标注「唯一出处」，被 `beauty_core.h` 引用）与 `beauty_engine.h`（当时名 `nama_engine.h`；下标逐位一致，但两个名字不同：`P_THIN_FACE/P_BIG_EYE` vs `P_CHEEK/P_EYE`）。两份同时包含会报 13 条 `C2365 重定义`，这也是上一版不得不加 `beauty_build.h` 转出版本串的原因。
+面板枚举原来有**两份**：`beauty_params.h`（标注「唯一出处」，被 `beauty_core.h` 引用）与 `beauty_engine.h`（当时名 `oldname_engine.h`；下标逐位一致，但两个名字不同：`P_THIN_FACE/P_BIG_EYE` vs `P_CHEEK/P_EYE`）。两份同时包含会报 13 条 `C2365 重定义`，这也是上一版不得不加 `beauty_build.h` 转出版本串的原因。
 
 现在 `beauty_engine.h` 只 `#include "beauty_params.h"`，`beauty_engine.cpp` 的两处引用改成新名。`beauty_params.h` 里补上了原来只在 `beauty_engine.h` 才有两条警告（美型三项面板沉底、`kParams` 换序必须逐位对应；为何只接三项不接 `cheek_narrow` 一族）。
 
@@ -65,27 +159,27 @@
 | 外部产品名（宿主 / 美颜商业产品） | 10 | 「旧宿主」「同类产品」「常见默认口径」 |
 | 商业 SDK 指代 | 13 | 「旧版引擎」 |
 | 逆向口气（反编译、离线基准 DLL 的内部名、基准输出俗称） | 10 | 「结构结论（由离线频响实测反推）」「离线基准 DLL」「基准输出」 |
-| 外部开源仓库名 | 17 | 「一份 MIT 许可的开源实现 + `THIRD-PARTY-NOTICES.md` 第 4 节」，具名出处集中到合规文件 |
+| 外部开源仓库名 | 17 | 「一份 MIT 许可的开源实现」，具名出处集中到合规文件 |
 | 指代旧宿主的占位词 | 37 | 「旧宿主」 |
 | 指代外部产品的占位词 | 101 | 「参考版」 |
 | 死文件指针（`legacy_engine.cpp/.h`，早已不在仓库） | 12 | 「旧版引擎（已移除）」 |
 
-**刻意没动的两处**：`THIRD-PARTY-NOTICES.md` 里的上游项目名（MIT 要求保留出处，删了才是问题）、以及 `LegacyEngine` / `LegacyAdapter` 两个**类名**（自研代码的标识符，在 `#ifdef BEAUTY_WITH_LEGACY_ENGINE` 分支里还在用）。
+**刻意没动的两处**：随包分发第三方组件的版权声明（MIT/BSD 要求保留，见 `THIRD-PARTY-NOTICES.md`）、以及 `LegacyEngine` / `LegacyAdapter` 两个**类名**（自研代码的标识符，在 `#ifdef BEAUTY_WITH_LEGACY_ENGINE` 分支里还在用）。
 
-⚠ 顺带暴露一处合规缺口：第 4 节新增两条 MIT 上游，但**版权行必须从上游 `LICENSE` 逐字抄**，没有代填 —— 猜错版权人比不写更糟。发布前要补。
+⚠ 上游版权行必须从上游 `LICENSE` 逐字抄，没有代填；现行 `THIRD-PARTY-NOTICES.md` 只保留随包分发组件的法定声明。
 
-### 同版顺带：`Nama` 前缀统一改名（画面零变化，产物哈希变）
+### 同版顺带：`OldName` 前缀统一改名（画面零变化，产物哈希变）
 
-`Nama` 是引擎包在外部 SDK 时代留下的前缀，产品对外一直叫 `DaVinci Beauty`，两套名字长期并存。本次一次改齐：
+`OldName` 是引擎包在外部 SDK 时代留下的前缀，产品对外一直叫 `DaVinci Beauty`，两套名字长期并存。本次一次改齐：
 
 | 旧 | 新 | 处数（src 内） |
 |---|---|---|
-| `NamaEngine` | `BeautyEngine` | 42 |
-| `NamaSettings` | `BeautyEngineSettings` | 15（与 `beauty_params.h` 的 `BeautySettings` 区分，不复用） |
-| `NamaSelfTest` / `NamaVersion` | `BeautySelfTest` / `BeautyVersion` | 7 / 3（**DLL 导出名**，探针脚本同步） |
-| `namaBuildStr()` | `beautyBuildStr()` | 7 |
-| `nama_engine.h/.cpp` | `beauty_engine.h/.cpp` | 文件重命名 |
-| `NAMA_*`（版本宏、日志、诊断、自测开关） | `BEAUTY_*` | 剩余全部 |
+| `OldNameEngine` | `BeautyEngine` | 42 |
+| `OldNameSettings` | `BeautyEngineSettings` | 15（与 `beauty_params.h` 的 `BeautySettings` 区分，不复用） |
+| `OldNameSelfTest` / `OldNameVersion` | `BeautySelfTest` / `BeautyVersion` | 7 / 3（**DLL 导出名**，探针脚本同步） |
+| `oldnameBuildStr()` | `beautyBuildStr()` | 7 |
+| `oldname_engine.h/.cpp` | `beauty_engine.h/.cpp` | 文件重命名 |
+| `OLDNAME_*`（版本宏、日志、诊断、自测开关） | `BEAUTY_*` | 剩余全部 |
 
 **证据是画面没动**：基线 18/18 逐字节一致（16.8s）、`acceptance.py` **PASS 28 / FAIL 0 / WARN 0**。产物 md5 由 `c89e2daa…` 变为 `8736d185…`（符号表与字符串变长），连编两次恒定。
 
@@ -97,27 +191,27 @@
 | 历史文件清理清单 | `NamaBeauty.ofx`、`NamaBeauty_美颜.py` | 升级时要靠旧名删残留，改了就删不掉 |
 | 旧版引擎升级清理 | `install.bat` 里的四个旧 DLL/bundle 名 | 同上。不清会留下几十 MB 僵尸文件 |
 
-⚠ **环境变量断代**：`NAMA_*` 一律不再识别（无兼容读取）。自测、探针、`build.ps1`、安装器已同步改完；如果本机有手写脚本或快捷方式设过 `NAMA_*`，需要自己换成 `BEAUTY_*`。
+⚠ **环境变量断代**：`OLDNAME_*` 一律不再识别（无兼容读取）。自测、探针、`build.ps1`、安装器已同步改完；如果本机有手写脚本或快捷方式设过 `OLDNAME_*`，需要自己换成 `BEAUTY_*`。
 
-同版重出包：`DaVinciBeauty_Setup_v1.3.6.0.exe`（4,857,026 字节，md5 `d3ab6f1d…`），旧包 `50436e91…` 作废。**随后又因补 `COPYRIGHT` 重出一次**，现为 4,858,896 字节、md5 `e15aaf96…`（见本节末「许可证落地」）。
+同版重出包（历史）：`DaVinciBeauty_Setup_v1.3.6.0.exe`（4,857,026 字节，md5 `d3ab6f1d…`），旧包 `50436e91…` 作废。**随后又因补 `COPYRIGHT` 重出一次**，现为 4,858,896 字节、md5 `e15aaf96…`（见本节末「许可证落地」）。
 
 ### 同版顺带：许可证落地（GPL-2.0-only + MIT 上游版权行）
 
-之前的合规缺口是「说了 GPL-2.0，但没有自己的版权行；THIRD-PARTY-NOTICES 里两个 MIT 上游的版权行空着」。这次补齐：
+之前的合规缺口是「说了 GPL-2.0，但没有自己的版权行；第三方组件的版权行不完整」。这次补齐：
 
 | 项 | 处理 |
 |---|---|
-| 本项目版权 | 新增根目录 `COPYRIGHT`：`Copyright (C) 2026 Jian` + GPL-2.0-only 声明。`LICENSE` 保持 GPL v2 原文**一字未改** —— GPL 第 2 版明文禁止修改许可证文本，所以声明另起文件，不往 `LICENSE` 里插 |
+| 本项目版权 | 新增根目录 `COPYRIGHT`：`Copyright (C) 2026 DaVinci Beauty contributors` + GPL-2.0-only 声明。`LICENSE` 保持 GPL v2 原文**一字未改** —— GPL 第 2 版明文禁止修改许可证文本，所以声明另起文件，不往 `LICENSE` 里插 |
 | 源文件标识 | 39 个 `.c/.cpp/.h` 首行加 `SPDX-License-Identifier: GPL-2.0-only` + 版权行；编译产物 md5 不变（`8736d185…`），纯注释 |
-| MIT 上游版权行 | `dinjufen/lumina-beauty` = `Copyright (c) 2026 Lumina Beauty contributors`；`wuxiwuhen/obs-beauty-filter` = `Copyright (c) 2026 wuxiwuhen`。两者 `LICENSE` 除版权行外逐字相同，附一份共用 MIT 全文 |
-| 许可边界 | lumina 仓库不是全仓 MIT：根目录 MIT、`plugins/obs/` 是 GPL-2.0-or-later、`models/` 是 **Apache-2.0**。本项目只借鉴根目录 shader 公式，未引用后两者 —— 这条写进第 4 节，因为 Apache-2.0 与 GPL-2.0 不兼容，误引会让整个授权结构失效 |
+| 上游版权行 | 随包分发的第三方组件（ONNX Runtime、YuNet、OpenFX）均补齐版权行与许可全文，见 `THIRD-PARTY-NOTICES.md` 第 1–3 节 |
+| 上游声明原则 | 仅保留随包分发组件的法定版权与许可；仅公式参考、未分发代码或二进制的上游不列具名出处 |
 | 分发 | `COPYRIGHT` 纳入 `install.bat` / `PAYLOAD_PLAN` / NSI `File` 指令 / `davincibeauty_setup.py` 四处；`acceptance.py` 的许可检查由 2 项改 3 项（`3/3 项`） |
 
 包因此重出：4,858,896 字节、md5 `e15aaf96…`，stage 从 5 个文件变 6 个。验收 28 项全过。
 
-### 同版顺带：仓库瘦身与 GitHub 发布（内容零变化）
+### 同版顺带：仓库瘦身（内容零变化）
 
-首次把仓库推到 GitHub 时发现，`main` 的历史里有 **148.62 MiB** 早已不该发布的对象——都是这几天从工作树移走的东西，但历史里还在。**连历史一起推等于把它们永久公开**，前面的清理就白做了。
+首次外发前发现，`main` 的历史里有 **148.62 MiB** 早已不该发布的对象——都是这几天从工作树移走的东西，但历史里还在。**连历史一起外发等于把它们永久公开**，前面的清理就白做了。
 
 | 历史路径 | 体积 | 处置 |
 |---|---|---|
@@ -128,16 +222,9 @@
 
 用 `git filter-repo --invert-paths` 重写全部 67 个提交，`size-pack` **148.62 MiB → 7.53 MiB**，残留检查 0。**工作树逐字节不变**，`git status` 干净。重写会改掉所有提交哈希，因此 `v1.3.4.0`/`v1.3.5.0` 标签一并重写、指向新历史。
 
-⚠ **提交哈希全部变了**（`99890c0` → `99890c0` 等）。若别处有引用旧哈希的笔记或脚本，需要更新。重写前的完整镜像留在本地 `C:\Users\Administrator\LocalArchive\DaVinciBeauty\git-backup\DaVinciBeauty-pre-rewrite.git`。
+⚠ 因历史重写，全部提交哈希改变；标签与文档内哈希引用已同步更新。重写前的镜像仅保存在项目外的本地归档中，不随仓库分发。
 
-推送的两个坑：
-
-1. **`github.com:443` 在本机被网络层阻断**（代理 `CONNECT tunnel failed, 502`），但 `api.github.com`、`ssh.github.com:443` 都通。因此 remote 走 **SSH over 443**（`ssh://git@ssh.github.com:443/jiankelin2017/davinci-beauty.git`），GitHub 账户侧新注册了一把 ed25519 公钥（标题 `davinci-beauty-dev-20261108`）。这台机器上没有其他 SSH key，`~/.ssh/id_ed25519` 是这次新建的，私钥无口令。
-2. **远端原有一个 `v3.0.8` 标签**（与本仓库历史无共同祖先）。它内容是 11-06 前的旧快照，含 `CNamaSDK` 21 行、`fuai` 23 行、`lumina` 14 行、「参考实现」99 行等已清理的字样，**已删除**。删前打了 bundle 存本地：`git-backup/v3.0.8-old-history.bundle`（2.0 MB）。
-
-发布结果：仓库 <https://github.com/jiankelin2017/davinci-beauty> 现为 2.0 MB、`public`、默认分支 `main`，标签 `v1.3.4.0` / `v1.3.5.0` / `v1.3.6.0`；Release `v1.3.6.0` 已挂安装包与 `SHA256SUMS.txt`（可直接下载，不必 clone）。
-
-**一处遗留**：GitHub 对强推后的不可达对象不会立即清除，旧提交 `126c8f6` 仍能按 SHA 直访（已无任何 ref 指向它，搜索与浏览不可见）。要彻底抹掉需联系 GitHub Support 执行 gc，自助手段没有。
+远端旧标签（与本仓库历史无共同祖先，内容含已清理的旧品牌/旧引擎字样）已删除，相关备份只保存在项目外。
 
 ## 1.3.5.0（2026-11-08）
 
@@ -157,11 +244,11 @@
 
 | 位置 | 原来 | 现在 |
 |---|---|---|
-| `beauty_hwprobe.cpp` 的 `beauty.ini` 模板头 | `v3.3.0`（落后一年） | `v1.3.5.0`，由 `namaBuildStr()` 现拼 |
+| `beauty_hwprobe.cpp` 的 `beauty.ini` 模板头 | `v3.3.0`（落后一年） | `v1.3.5.0`，由 `oldnameBuildStr()` 现拼 |
 | `beauty_core.cpp` 的 `CoreEngine::version()` | 硬编码 `"1.4.0"`，启动日志里以 `ver=` 出现 | 同上，与 `build=` 同源 |
 | `install.bat` | 3 行中文（`echo` / `rem`） | 纯 ASCII，规避 936 代码页下的乱码风险 |
 
-做法上没有再写第二份字面量：新增 `beauty_build.h` 只声明 `namaBuildStr()`，实现在 `nama_engine.cpp` 里 `return NAMA_BUILD_STR`。原因是 `beauty_core.cpp` 不能直接包含 `nama_engine.h`——那边的 `P_*` 枚举与 `beauty_params.h` 的同名（1.3.6.0 已合并，见该版条目；本头保留下来当最小依赖）。
+做法上没有再写第二份字面量：新增 `beauty_build.h` 只声明 `oldnameBuildStr()`，实现在 `oldname_engine.cpp` 里 `return OLDNAME_BUILD_STR`。原因是 `beauty_core.cpp` 不能直接包含 `oldname_engine.h`——那边的 `P_*` 枚举与 `beauty_params.h` 的同名（1.3.6.0 已合并，见该版条目；本头保留下来当最小依赖）。
 
 验证：重编两次 md5 一致（`5655699…`）；基线 **18/18 逐字节不变**（这三处都是字符串，不碰像素，所以不需要重标基线）；`acceptance.py` **PASS 28 / FAIL 0**。
 
@@ -250,7 +337,7 @@ H 遍按行切、V 遍按列切。整帧 wall 60.8 → 57.0 ms。**逐字节不�
 
 核查依据四条，互相独立：
 
-**证据 1：版本宏的实际取值序列**（逐提交读 `nama_engine.h` 的 `#define NAMA_BUILD_STR`）
+**证据 1：版本宏的实际取值序列**（逐提交读 `oldname_engine.h` 的 `#define OLDNAME_BUILD_STR`）
 
 | 提交 | 时间 | 版本宏 | 说明 |
 |---|---|---|---|

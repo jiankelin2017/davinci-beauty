@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Jian
+// Copyright (C) 2026 DaVinci Beauty contributors
 // beauty_pool.cpp —— 持久线程池的实现。设计说明见 beauty_pool.h。
 //
 // 取块协议（一个「代」= 一次 parallelRows 调用）：
@@ -18,6 +18,8 @@
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
+#include <cstdlib>
+#include <cstring>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -215,5 +217,60 @@ void poolReserve(int n)
 }
 
 int poolWorkerCount() { return Pool::inst().workerCount(); }
+
+int parallelIoThreads(int rows, size_t bytes)
+{
+    if (rows < 1 || bytes == 0) return 1;
+    int n = 0;
+    if (const char* e = std::getenv("BEAUTY_COPY_THREADS")) {
+        if (*e) n = std::atoi(e);
+    }
+    if (n <= 0) {
+        const unsigned hc = std::thread::hardware_concurrency();
+        n = hc ? (int)hc : 4;
+        if (n > 8) n = 8;
+    }
+    if (n <= 1) return 1;
+    // 512KB 以下串行：8 线程唤醒 + 分块调度的固定开销约几十微秒，
+    // 小于这个量级时 memcpy 本身还没有调度贵。
+    if (rows < 16 || bytes < (512u << 10)) return 1;
+    if (n > rows / 8) n = rows / 8;
+    return (n < 1) ? 1 : n;
+}
+
+void parallelCopyRect(unsigned char* dst, size_t dstPitch,
+                      const unsigned char* src, size_t srcPitch,
+                      size_t rowBytes, int rows, int threads)
+{
+    if (!dst || !src || rows <= 0 || rowBytes == 0) return;
+    const int nt = (threads > 0) ? threads
+                                 : parallelIoThreads(rows, rowBytes * (size_t)rows);
+    if (nt <= 1) {
+        for (int y = 0; y < rows; ++y)
+            std::memcpy(dst + (size_t)y * dstPitch, src + (size_t)y * srcPitch, rowBytes);
+        return;
+    }
+    parallelRows(0, rows, nt, [&](int b, int e) {
+        for (int y = b; y < e; ++y)
+            std::memcpy(dst + (size_t)y * dstPitch, src + (size_t)y * srcPitch, rowBytes);
+    });
+}
+
+void parallelFillRect(unsigned char* dst, size_t dstPitch, unsigned char value,
+                      size_t rowBytes, int rows, int threads)
+{
+    if (!dst || rows <= 0 || rowBytes == 0) return;
+    const int nt = (threads > 0) ? threads
+                                 : parallelIoThreads(rows, rowBytes * (size_t)rows);
+    if (nt <= 1) {
+        for (int y = 0; y < rows; ++y)
+            std::memset(dst + (size_t)y * dstPitch, value, rowBytes);
+        return;
+    }
+    parallelRows(0, rows, nt, [&](int b, int e) {
+        for (int y = b; y < e; ++y)
+            std::memset(dst + (size_t)y * dstPitch, value, rowBytes);
+    });
+}
 
 }  // namespace beautycore

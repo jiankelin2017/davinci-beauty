@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Jian
+// Copyright (C) 2026 DaVinci Beauty contributors
 // beauty_engine.cpp —— DaVinciBeauty 引擎适配层（v3.0.0）
 //
 // 本层不再加载旧版引擎。它把 ofx_plugin.cpp 的全部请求转给自研的
@@ -255,6 +255,24 @@ int __stdcall BeautySelfTest(const char* engineDir, const char* rawRgbaIn,
     // 这里关掉异步，让检测在调用线程上同步完成。生产路径（OFX render）不受影响。
     coreBeautySetAsyncDetect(0);
 
+    // M3：GPU 美形同理。GPU 版与 CPU 版只差 sin() 的末位精度（shape 用例 1~2 个像素
+    // 差 1 LSB），基线必须跨机器逐字节可复现，所以自测默认强制走 CPU 参考实现；
+    // 显式设 BEAUTY_GPU_WARP=on 时保留 GPU（04_验收工具 之外的 GPU/CPU 对比脚本用）。
+    {
+        const char* gw = getenv("BEAUTY_GPU_WARP");
+        const bool forcedGpu = gw && gw[0] &&
+            (gw[0] == '1' || !_stricmp(gw, "on") || !_stricmp(gw, "force"));
+        if (!forcedGpu) coreBeautySetGpuWarp(0);
+    }
+    // M3：GPU 色调同理（LUT 插值与浮点舍入位级一致才可用），自测默认强制 CPU；
+    // BEAUTY_GPU_TONE=on/1/force 保留 GPU 供 GPU/CPU 对比脚本验证。
+    {
+        const char* gt = getenv("BEAUTY_GPU_TONE");
+        const bool forcedGpu = gt && gt[0] &&
+            (gt[0] == '1' || !_stricmp(gt, "on") || !_stricmp(gt, "force"));
+        if (!forcedGpu) coreBeautySetGpuTone(0);
+    }
+
     BeautyEngineSettings s;                 // 默认构造 = 全 0
     s.panel[P_BLUR]   = blur;       // P_BLUR / P_WHITEN 来自本文件头部枚举，与引擎下标一致
     s.panel[P_WHITEN] = whiten;
@@ -273,6 +291,7 @@ int __stdcall BeautySelfTest(const char* engineDir, const char* rawRgbaIn,
             if (v && *v) dst = atof(v);
         };
         stv("BEAUTY_ST_CLARITY", s.panel[P_CLARITY]);
+        stv("BEAUTY_ST_RED",     s.panel[P_RED]);
         stv("BEAUTY_ST_SHARPEN", s.panel[P_SHARPEN]);
         stv("BEAUTY_ST_GSHARP",  s.panel[P_GLOBAL_SHARP]);
         stv("BEAUTY_ST_CHEEK",   s.panel[P_THIN_FACE]);
@@ -280,6 +299,11 @@ int __stdcall BeautySelfTest(const char* engineDir, const char* rawRgbaIn,
         stv("BEAUTY_ST_CHIN",    s.panel[P_CHIN]);
         stv("BEAUTY_ST_DELSPOT", s.panel[P_DELSPOT]);
         stv("BEAUTY_ST_NASO",    s.panel[P_NASOLABIAL]);
+        // 1.4.0.0 补：亮眼 / 立体 / 去眼袋此前没有钩子，自测路径无法覆盖，
+        // 验收和回归都看不到这三项是否接线、是否有效果。
+        stv("BEAUTY_ST_THREED",    s.panel[P_THREED]);
+        stv("BEAUTY_ST_EYEBRIGHT", s.panel[P_EYEBRIGHT]);
+        stv("BEAUTY_ST_POUCH",     s.panel[P_POUCH]);
         double sm = (double)s.smooth_mode;
         stv("BEAUTY_ST_SMOOTH", sm);
         s.smooth_mode = (int)sm;

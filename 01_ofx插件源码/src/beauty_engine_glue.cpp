@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Jian
+// Copyright (C) 2026 DaVinci Beauty contributors
 // beauty_engine_glue.cpp —— core_glue 桥接层的实现（唯一接触 CoreEngine 的翻译单元）
 //
 // 职责：把 BeautyEngine 侧传来的原始参数转成 BeautySettings，再转调自研
@@ -57,6 +57,10 @@ void coreBeautySetDetectOptions(int r, int q, int m) { eng().setDetectOptions(r,
 void coreBeautySetImageBottomUp(int bottomUp) { eng().setImageBottomUp(bottomUp != 0); }
 
 void coreBeautySetAsyncDetect(int on) { eng().setAsyncDetect(on != 0); }
+
+void coreBeautySetGpuWarp(int mode) { eng().setGpuWarp(mode); }
+
+void coreBeautySetGpuTone(int mode) { eng().setGpuTone(mode); }
 
 bool coreBeautyProcess(int slot, const unsigned char* src, unsigned char* dst,
                        int w, int h, const double panel[14],

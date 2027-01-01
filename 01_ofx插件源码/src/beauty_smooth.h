@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Jian
+// Copyright (C) 2026 DaVinci Beauty contributors
 #pragma once
 #include <vector>
 // ---------------------------------------------------------------------------
@@ -364,6 +364,10 @@ struct BandParams {
     float I = 1.0f;              // 强度 0..1
     float e = 0.3f;              // evenfactor
     float protectK = 100.0f;     // 五官保护倍率（%）
+    // 磨皮强度总增益（3.0.7 的 smoothGain）。CPU 路径仍由外层 amplifySmooth 应用；
+    // GPU 路径在 CSCompose 里融合应用，省掉整帧 CPU 后处理（4K 实测约 8 ms）。
+    // 默认 1.0 = 不减不增（旧调用方与台架不受影响）。
+    float gain = 1.0f;
 };
 
 void surface3RgbBand(const unsigned char* src, unsigned char* dst, int w, int h,

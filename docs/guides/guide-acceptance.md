@@ -1,22 +1,22 @@
 # 验收：发版前的自动化检查
 
-> 适用代码版本：1.3.6.0 ｜ 状态：Active ｜ 最后更新：2026-11-08 ｜ 维护人：Jian ｜ 替代文档：原 `04_验收工具/README.md`
+> 适用代码版本：1.4.0.0 ｜ 状态：Active ｜ 最后更新：2027-01-01 ｜ 维护人：DaVinci Beauty 贡献者 ｜ 替代文档：原 `04_验收工具/README.md`
 
-**这份文档管**：怎么跑验收、28 项各查什么、失败先查哪、基线怎么维护。
+**这份文档管**：怎么跑验收、34 项各查什么、失败先查哪、基线怎么维护。
 **不在这里管**：出包看 `guide-package.md`，构建与部署看 `guide-dev-workflow.md` 与 `reference-architecture.md` §3–4，性能测量看 `reference-performance.md` §5。
 
 ---
 
 ## 0. 摘要
 
-**一句话**：`python acceptance.py` 退出码 0 才算能发版。当前基线 **PASS 28 / FAIL 0 / WARN 0**。
+**一句话**：`python acceptance.py` 退出码 0 才算能发版。当前基线 **PASS 34 / FAIL 0 / WARN 0**。
 
 五条结论：
 
 | # | 结论 | 详见 |
 |---|---|---|
-| 1 | 28 项分 7 组：版本 5、参数 5、回归 1、并发 1、接口 2、装机 2、**工程 12** | §2 |
-| 2 | 「工程」组占最多，且全是**静态判据**（读文件、正则匹配，不启动插件）——跑得快，抓的都是"发出去才发现"的错 | §2.6 |
+| 1 | 34 项分 9 组：版本 5、参数 5、回归 1、并发 1、接口 2、GPU 2、边界 1、装机 3、**工程 14** | §2 |
+| 2 | 「工程」组占最多，且全是**静态判据**（读文件、正则匹配，不启动插件）——跑得快，抓的都是"发出去才发现"的错 | §2.9 |
 | 3 | 「回归」是唯一耗时的（18 例逐字节，约 12.6 s），也是**性能优化的唯一防线**：变快了 ≠ 少算了 | §3 |
 | 4 | 装机产物字节比对是**硬判据**：构建可复现，md5 不一致就是没跑 `install.bat`，不是"正常现象" | §2.1 |
 | 5 | 「并发」组用**独立进程 + 20 秒看门狗**，卡死时自杀并打印 `DEADLOCK rows=.. n=..`，不会把 CI 挂住 | §4 |
@@ -34,15 +34,15 @@ python acceptance.py --report 验收报告.txt    :: 落盘一份
 
 或者双击 `verify.bat`（等同无参数运行）。
 
-`--skip` 接受组名：`版本` / `参数` / `回归` / `并发` / `接口` / `装机` / `工程`。多个用空格分隔。
+`--skip` 接受组名：`版本` / `参数` / `回归` / `并发` / `接口` / `GPU` / `边界` / `装机` / `工程`。多个用空格分隔。
 
 **退出码只有两个值**：`0` = 无 FAIL；`1` = 有 FAIL。**WARN 不阻断退出码**，只在汇总里单独列一行——判定标准是"发版条件是否成立"，不是"本机装没装编译器"（找不到 MSVC/SDK 时并发组记 WARN）。所以 **CI 看退出码，人还得看一眼 WARN**。
 
 ---
 
-## 2. 28 项清单
+## 2. 34 项清单
 
-> 下表按 2026-11-08 全量运行的实际输出整理。项数变化时先改这张表，再改脚本。
+> 下表按 2027-01-01 全量运行的实际输出整理。项数变化时先改这张表，再改脚本。
 
 ### 2.1 版本（5 项）
 
@@ -79,33 +79,51 @@ python acceptance.py --report 验收报告.txt    :: 落盘一份
 | mock host OFX 契约 | `mock_host.py` 当前 **23 项** PASS。不开 Resolve 验插件与宿主的接口约定 |
 | 自测链路 LoadLibrary→初始化→渲染 | 端到端跑通 |
 
-### 2.6 装机（2 项）
+### 2.6 GPU（2 项）
+
+| 检查 | 判据 / 为什么 |
+|---|---|
+| 色调 GPU vs CPU 逐字节 | `gpu_parity.py tone`：全图 + 裁切 × 6 组参数（仅美白/仅清晰/仅红润/混合/磨皮+美白/磨皮+三通道）全部 ndiff=0，且子进程 stderr 必须出现 `GPU调=x/y` 且 x==y>=1（真走 GPU，非静默回落） |
+| 美形 GPU vs CPU 容差 | `gpu_parity.py warp`：shape_all/eye/chin 严格逐字节；thin/shape_half 允许已知残差 max≤1、差异≤4 像素（HLSL sin 末位差），并要求 `GPU形=x/y` x==y>=1 |
+
+### 2.7 边界（1 项）
+
+| 检查 | 判据 / 为什么 |
+|---|---|
+| 贴边+丢检保持回归 | `edge_regression.py` 经 `seq_host.py` 跑 640×394 共 32 帧（贴右/贴左各一组）：前 6 帧贴边移动建立速度，之后噪声丢检；要求每帧 st=0、输出缓冲前后 16KB 0xA5 哨兵完好、日志外推>0 且夹框>0（onDetectFailed 夹回分支命中）、贴边帧检测成功、ROI 坐标全在帧内 |
+
+**mock host 偶发 21/23（已定性修复）**：异步检测 worker 与另一实例首帧同步检测并发共用 `face_`/肤色中心，且夹具未固定异步开关；修复为引擎 `maskBuildMutex()` 串行化掩码构建 + `mock_host.py` 默认 `BEAUTY_ASYNC_DETECT=0`（外部显式设置仍生效），连跑 20 次 23/23。
+
+### 2.8 装机（3 项）
 
 | 检查 | 判据 / 为什么 |
 |---|---|
 | 引擎资产齐全 | 缺一个插件就起不来 |
+| 许可文件齐全 | 装机 bundle 内必须同时存在 `LICENSE`、`COPYRIGHT`、`THIRD-PARTY-NOTICES.md`、`THIRD-PARTY-NOTICES-ONNXRUNTIME.txt` 四件；缺一件就是合规不全 |
 | 无 `.locked-*` 残留 | `install.bat` 替换被占用 DLL 时会改名留垃圾；Resolve 没关干净就一直堆，攒几次上百 MB |
 
-### 2.7 工程（12 项）
+### 2.9 工程（14 项）
 
-这一组全是静态判据，六项是"三处都要有"的形式（`install.bat` / `PAYLOAD_PLAN` / NSI 指令各查一遍）——因为这三个地方任何一个漏了，都会产出"能装但不完整"的包。
+这一组全是静态判据，八项是"四处都要有"的形式（`install.bat` / `PAYLOAD_PLAN` / NSI 指令 / `davincibeauty_setup.py` 各查一遍）——因为任何一处漏了，都会产出"能装但不完整"的包。
 
 | 检查 | 判据 / 为什么 |
 |---|---|
 | `install.bat` 覆盖必备资产 | 当前 2/2。v2.3.1 踩的大坑：装机脚本从来没拷过 `ai_face_processor_pc_plain.bundle`（旧 bundle 里那份是手工放的），全新装机就缺资产，`BeautySelfTest` 直接崩 `0xC0000005` |
 | 安装包 `PAYLOAD_PLAN` 覆盖必备资产 | 同上，安装包那条链路 |
 | 安装包 NSI `File` 指令覆盖必备资产 | 同上，NSI 打包那条链路 |
-| `install.bat` 收录许可文件 | 当前 2/2。漏了就是"能装但合规不全" |
+| `install.bat` 收录许可文件 | 当前 4/4。漏了就是"能装但合规不全" |
 | `PAYLOAD_PLAN` 收录许可文件 | 同上 |
 | NSI `File` 指令收录许可文件 | 同上 |
-| UI 无旧名残留 | 正则排除 `NamaBeautySDK/Settings/Engine/…` 后不得有 `NamaBeauty`。改名做一半没人发现 |
+| `davincibeauty_setup.py` 覆盖必备资产 | 当前 2/2。第四处资产清单（无 GUI 等价实现）；2027-01-01 补齐验收 |
+| `davincibeauty_setup.py` 收录许可文件 | 当前 4/4，同上 |
+| UI 无旧名残留 | 安装后 UI/脚本中不得残留旧版产物命名（验收脚本保留兼容检测规则） | 改名做一半没人发现 |
 | 面板文案统一新名 | 只认插件级文案（变量 `props`）；参数级 `pp` 是"磨皮"这类功能名，本来就不带产品名 |
 | 下拉项无括号后缀 | 用户要求简洁。取文案前先剥注释，否则注释里的历史叫法会被当成真字符串 |
 | 文档版本号同步 | 5 份必须含当前版本串：`README.md`、`说明.txt`、`docs/INDEX.md`、`docs/CHANGELOG.md`、`docs/guides/guide-package.md` |
 | 文档引用的安装包版本 | 任何 `DaVinciBeauty_Setup_vX.exe` 引用（除非该行含「历史」）必须等于当前版本。原先四份文档全线停在旧版本，连不存在的安装包都还列着 |
 | 批处理编码 GBK+CRLF+无 chcp | 当前 17 个 `.bat` 全合规。实测三种失败形态都会让 cmd 把行切开：UTF-8 中文（cmd 按 GBK 解析，多字节吃掉行边界）、`chcp 65001`（中途换代码页，后续行字节偏移错位）、裸 LF（批处理只认 CRLF） |
 
-> ⚠ 这条检查**只试 GBK 解码**，而 UTF-8 中文的字节恰好也能通过——所以它对"文件里有 UTF-8 中文"是漏的。`install.bat` 现在就有 3 行 UTF-8（`:24` echo、`:51-52` rem），936 代码页下 echo 会乱码。要真查，得加一条「含非 ASCII 且能按 UTF-8 解出 CJK → 违规」。是否改见 `docs/INDEX.md` 待确认项。
+> ⚠ 这条检查**只试 GBK 解码**，而部分 UTF-8 中文字节恰好也能按 GBK 解出——所以它对"文件里有 UTF-8 中文"仍可能漏判。当前 17 个 `.bat` 已全部为 ASCII/GBK；若将来改动中加入 UTF-8 中文，需要人工复核，或再加一条「含非 ASCII 且能按 UTF-8 解出 CJK → 违规」的判据。
 
 ---
 
@@ -158,7 +176,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File pool_regress.ps1 -Force   ::
 | 回归 17/18 | 1.3.6.0 起不该再出现；出现即为真问题，先查 `toneColor` 类并行读写 | `reference-performance.md` §5.4 |
 | 并发组 WARN | 本机有没有 MSVC/SDK | 退出码 9 是环境问题，不是回归失败 |
 | 并发组 FAIL（`DEADLOCK`） | `rows` / `n` 两个数 | 分块守恒又破了 |
-| 工程组"资产/许可" FAIL | 三处（`install.bat` / `PAYLOAD_PLAN` / NSI）哪一处缺 | 静态判，装机之前就该抓出来 |
+| 工程组"资产/许可" FAIL | 四处（`install.bat` / `PAYLOAD_PLAN` / NSI / `davincibeauty_setup.py`）哪一处缺 | 静态判，装机之前就该抓出来 |
 | 文档版本号同步 FAIL | 哪份文件没跟上，输出会列出文件名 | 改文档，不是改脚本 |
 
 ---
@@ -170,7 +188,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File pool_regress.ps1 -Force   ::
 | `data check fail` | 旧版 SDK 运行时往 stderr 打的内部校验日志，不影响结果 |
 | `BeautySelfTest` 中文路径乱码 | UTF-8 被按本地码页输出，只在初始化失败时可见，不影响正常路径 |
 | 回归偶发 17/18 | 1.3.6.0 已修数据竞争，不该再出现；见 §3 |
-| 少一项「编译」 | 不带 `--build` 时不触发编译步骤（它不属于 7 个检查组之一），清单里少这一行是正常的 |
+| 少一项「编译」 | 不带 `--build` 时不触发编译步骤（它不属于 9 个检查组之一），清单里少这一行是正常的 |
 
 ---
 

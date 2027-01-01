@@ -1,9 +1,9 @@
 # DaVinci Beauty OFX 插件 —— 进展与决策记录
 
-> 状态：Active（只读归档，不要再往里追记新内容）｜ 覆盖区间：1.0.0.0 – 1.3.5.0 ｜ 最后更新：2026-11-08 ｜ 维护人：Jian
+> 状态：Active（只读归档，不要再往里追记新内容）｜ 覆盖区间：1.0.0.0 – 1.3.5.0 ｜ 最后更新：2026-11-08 ｜ 维护人：DaVinci Beauty 贡献者
 > **这是过程记录，不是结论**：按时间倒序、越靠前越新，含当时的报错、逐帧数据、被推翻的猜测。要看结论去 `docs/CHANGELOG.md`，要看怎么做去 `docs/guides/`。
 > **关于 3.x 编号**：本文后半部分出现的 `v3.0.x`/`v3.2.x`/`v3.3.0` 是 2026-11-06 之前的旧编号，已退役，与 1.x 无一一对应；本文保留原文不改，只为可追溯。
-> **关于 `Nama` 前缀**：文中 `NAMA_*` 环境变量与宏、`NamaEngine`、`NamaSettings`、`NamaSelfTest`、`NamaVersion`、`nama_engine.h/.cpp` 都是 2026-11-08 统一改名前的历史叫法，现分别为 `BEAUTY_*`、`BeautyEngine`、`BeautyEngineSettings`、`BeautySelfTest`、`BeautyVersion`、`beauty_engine.h/.cpp`。历史正文保持原样，不逐条改写。
+> **关于 `OldName` 前缀**：文中 `OLDNAME_*` 环境变量与宏、`OldNameEngine`、`OldNameSettings`、`OldNameSelfTest`、`OldNameVersion`、`oldname_engine.h/.cpp` 都是 2026-11-08 统一改名前的历史叫法，现分别为 `BEAUTY_*`、`BeautyEngine`、`BeautyEngineSettings`、`BeautySelfTest`、`BeautyVersion`、`beauty_engine.h/.cpp`。历史正文保持原样，不逐条改写。
 
 最后更新：2026-11-08 16:40
 
@@ -267,7 +267,7 @@ GPU 磨皮均合计 3.28ms / 0 次 GPU 回落 / 0 异常 / 正常 `unload`），
 **下文历史段落里写的 `off` 都是当时的状态，当前生效值是 `auto`。**
 本次只做文档同步：按 A 方案定义不改代码、不改 ini、不重新编译装机，
 版本继续标 **1.0.4.0**（纯文档改动按四段式规则本应构建位 +1 至 1.0.4.1，
-但那样会让文档版本与已装机 DLL 的 `NAMA_BUILD_STR` 不一致，
+但那样会让文档版本与已装机 DLL 的 `OLDNAME_BUILD_STR` 不一致，
 故留待下一次实际代码改动时一并处理，待用户确认）。
 历史：1.0.3.0 按 A 案修掉资源 churn 与禁用 TDR 两处稳定性隐患并补台架盲区；
 1.0.2.0 达成 4/4 画幅严格逐字节 0 差异并接入生产、默认 `off`。
@@ -505,7 +505,7 @@ dBot = |farX(x) − y|
 
 ### (5) 改动文件
 
-`src/beauty_core.cpp`（NeckCfg::taper、env/ini 读取、&4 分支弧线）、`src/nama_engine.h`（1.1.6.0）、
+`src/beauty_core.cpp`（NeckCfg::taper、env/ini 读取、&4 分支弧线）、`src/oldname_engine.h`（1.1.6.0）、
 `src/beauty_hwprobe.cpp`（ini 模板加 `neck_taper` 与说明）、`baseline_manifest.txt`（18 条重建）、
 5 份文档 + FILELIST。
 
@@ -1442,7 +1442,7 @@ GPU 搬运路径 —— 而 1.1.0.0 那次真机事故正是动这条路动出�
 
 1. **日志周期 10 帧 → 60 帧**（`beauty_core.cpp`）。诊断结束，恢复常态。
    行内已带 `阻=` / `差=` 字段，以后要采样只改 `frameNo_ % 60` 这个数字即可。
-2. **版本号 1.1.1.0 → 1.1.1.1**（`nama_engine.h`，REV 位 +1）。
+2. **版本号 1.1.1.0 → 1.1.1.1**（`oldname_engine.h`，REV 位 +1）。
 3. **首次产出正式安装包**（v1.1.1.1，4.6 MB，NSIS）。
    1.0.10.x 那批都是诊断版，不值得分发。
 
@@ -2285,7 +2285,7 @@ A/B 做法：临时把 fill 块的入口条件改成恒假，编译一版「无 
 的 DMA 也要占用内存控制器。两边抢同一份带宽，所以没有净重叠，甚至可能互相拖慢。
 要证实需要抓 PCIe 与内存控制器的计数器，本机没有这个条件。
 
-**这个结论的不确定性（必须写清）**：测量时本机负载 42%，WorkBuddy 自身与一款录屏软件都在占 CPU；
+**这个结论的不确定性（必须写清）**：测量时本机负载 42%，本机后台程序与一款录屏软件都在占 CPU；
 同一版本连跑三轮，4K 大脸 total 在 17.70~20.91 之间波动，接近一倍。
 上表用 CPU 基准对齐来消掉一部分漂移，但**绝对数值不可作为验收依据**，
 需要在干净环境下重测才能写进结论。
@@ -2342,14 +2342,14 @@ A/B 做法：临时把 fill 块的入口条件改成恒假，编译一版「无 
 
 | 文件 | 原内容 | 改为 |
 |---|---|---|
-| `01_ofx插件源码/PROGRESS.md` | `C://Users//Administrator//.workbuddy//clipboard-images/...` | `clipboard-images/exp_all_compare.png`（本机临时目录，未入库） |
-| `03_测试夹具/bench_whiten.py:10` | 注释里写死 `C:\Users\...\Pictures\A7300538.jpg` | `~/Pictures/A7300538.jpg`（第 100 行本来就用了 `expanduser`，只有注释漏改） |
-| `03_测试夹具/PHASE0/1/2_*.md` | `C:\Users\...\Python312\python.exe` 共 3 处 | `python.exe` |
+| `01_ofx插件源码/PROGRESS.md` | `<本机临时目录>/...` | `<本机临时目录>/exp_all_compare.png`（本机临时目录，未入库） |
+| `03_测试夹具/bench_whiten.py:10` | 注释里写死 `<用户目录>\<照片>.jpg` | `<照片路径>`（第 100 行本来就用了 `expanduser`，只有注释漏改） |
+| `03_测试夹具/PHASE0/1/2_*.md` | `<用户目录>\Python312\python.exe` 共 3 处 | `python.exe` |
 | `03_测试夹具/job.json`、`job_cn.json` | 素材与成品的绝对路径（含用户名） | 相对路径 |
-| `04_验收工具/verify.bat:7` | `set PY=C:\Users\...\Scripts\python.exe` | 优先读环境变量 `WORKBUDDY_PY`，未设置则用 `PATH` 里的 `python` |
-| `01_ofx插件源码/README.md:720`、`nama_engine.cpp:219` | 举例用的 `C:\Users\...` 字样 | 改成中性描述，避免日后扫描误报 |
+| `04_验收工具/verify.bat:7` | `set PY=<用户目录>\Scripts\python.exe` | 优先读环境变量 `PYTHON_EXE`，未设置则用 `PATH` 里的 `python` |
+| `01_ofx插件源码/README.md:720`、`oldname_engine.cpp:219` | 举例用的 `<用户目录>` 字样 | 改成中性描述，避免日后扫描误报 |
 
-复扫结果：`C:\Users`、`AppData\Local\Programs`、`Administrator` 在清单收录范围内**零命中**
+复扫结果：用户目录相关路径、安装目录环境变量与用户名在清单收录范围内**零命中**
 （`install.bat` 里的 “Run as administrator” 是提示语，不算路径，保留）。
 
 `FILELIST.txt` 已用 `gen_filelist.py` 重新生成（149 文件，3436.1 KB）。
@@ -2441,7 +2441,7 @@ Windows 下的 `kOfxImageEffectPropOpenGLTexture` / CUDA / Metal 互操作路径
 
 **修订位 +1**：1.0.6.0 → 1.0.7.0 含两项——GPU 路径的搬运优化（只提速，画面不变）
 与上一批挂起的纯文档改动（`LICENSE` / `THIRD-PARTY-NOTICES.md`，按规则本应
-REV +1 到 1.0.6.1，为让文档版本与装机 DLL 的 `NAMA_BUILD_STR` 一致并到本批）。
+REV +1 到 1.0.6.1，为让文档版本与装机 DLL 的 `OLDNAME_BUILD_STR` 一致并到本批）。
 已装机，md5 `cb385b66d442ae5567833492d3b2ef42`，装机件与 `out\` 一致。
 
 ### (1) 先量，再改：搬运到底花在哪
@@ -2558,8 +2558,8 @@ store —— 台架实测同体积比整行 memcpy 慢 2.4 倍，还要多传 2 
   验收里也加了静态判据（任一链路漏了直接 FAIL）。
 - NSIS 安装包已按四段式版本重建（历史产物）：`05_安装包/build/DaVinciBeauty_Setup_v1.0.7.0.exe`
   （4.6MB）。`7z l` 确认包内 5 个文件齐全（含两份许可）。
-- 安装包文件名也改由 `NAMA_BUILD_*` 派生四段 —— 此前读宏时截成三段，产物叫
-  `v1.0.7.exe`，而验收按 `NAMA_BUILD_STR` 找 `v1.0.7.0.exe`，两边对不上。
+- 安装包文件名也改由 `OLDNAME_BUILD_*` 派生四段 —— 此前读宏时截成三段，产物叫
+  `v1.0.7.exe`，而验收按 `OLDNAME_BUILD_STR` 找 `v1.0.7.0.exe`，两边对不上。
 
 ## 〇-最新、1.0.6.0 变更（2026-11-06，CPU 磨皮按 roi 裁剪；画面逐字节不变）
 
@@ -2639,15 +2639,14 @@ roi 外抄 src 为什么等价于旧行为：`buildMaskInto` 先把掩码整帧�
 
 2026-11-06 21:50 补了仓库根 `LICENSE`（GNU GPL v2 全文，官方 `gpl-2.0.txt`）与
 `THIRD-PARTY-NOTICES.md`。按四段式规则纯文档改动应 REV +1（`1.0.6.1`），
-但那会让文档版本与已装机 DLL 的 `NAMA_BUILD_STR` 对不上，
+但那会让文档版本与已装机 DLL 的 `OLDNAME_BUILD_STR` 对不上，
 沿用 1.0.4.0 那次的做法：**留到下一次实际代码改动时一并进位**。
 
 核对到的三件事（都是这次逐个文件查的，不是照抄旧结论）：
 
 - `onnxruntime.dll` 的 PE 版本是 **1.20.20241119.10.5c1b7cc**，
   不是源码注释里提到的 1.17.1（那是 PATH 里的另一份）。SHA-256 已写进声明。
-- `YuNet` 模型所在目录 `opencv_zoo/models/face_detection_yunet/` **自带 MIT LICENSE**
-  （Copyright (c) 2020 Shiqi Yu），而 **opencv_zoo 仓库根是 Apache-2.0**。
+- `YuNet` 模型所在目录 **自带 MIT LICENSE**（版权行见 `THIRD-PARTY-NOTICES.md` 第 2 节），而模型仓库根目录是 Apache-2.0。
   早先只写「MIT，via OpenCV Zoo」，结论对但依据写错了位置；这次写清了子目录优先。
   这条很关键：GPL-2.0 与 Apache-2.0 **不兼容**，若模型真按仓库根授权，整个授权结构就得重做。
 - OFX 头 17 个文件全是 `BSD-3-Clause`，版权行是 "Copyright OpenFX and contributors
@@ -2665,7 +2664,7 @@ churn 的 1 灰阶归零；D3 在 1.0.4.0 装机后用环境变量临时开 GPU 
 D2 兜底未触发。详见本节 (4)(5)。
 
 **版本判定**：修 bug、没有用户能看见的新东西 → **修订位 +1**、构建位归零：
-`1.0.3.0` → **`1.0.4.0`**（`nama_engine.h` 的 `NAMA_BUILD_PATCH` / `NAMA_BUILD_STR` 已同步）。
+`1.0.3.0` → **`1.0.4.0`**（`oldname_engine.h` 的 `OLDNAME_BUILD_PATCH` / `OLDNAME_BUILD_STR` 已同步）。
 
 ### (1) 定位：零 GPU 改动的一次性定点分析
 
@@ -2955,7 +2954,7 @@ A 的画面」在它那里恒等于正确结果 —— 台架 PASS 从来不代�
 即：只要两次 render 的间隔够检测 worker 跑完（实测 5ms 就够），
 **A 输出 B 的画面、B 输出 A 的画面**，而且稳定复现、不随帧抖动。
 
-日志签名（`NAMA_DIAG_FP` 默认开，DIAG 行）：
+日志签名（`OLDNAME_DIAG_FP` 默认开，DIAG 行）：
 
 ```
 DIAG call=11 inst=...A  t=113.5 src=... fpSrc=878C7DC3 fpDstOut=6ADE6BFA subst=1   ← A 吃了 B 的帧
@@ -2986,7 +2985,7 @@ if (alignOn_ && maskFresh_ && haveMask && heldFrame_.size() == need) {
 ### 四、修复（v3.0.9 之后的最小改动）
 
 1. `CoreEngine::acquireSlot()` 不再恒返回 0，改为发唯一 id（只用于判据与日志，
-   引擎状态仍全局共享 —— 见 `nama_engine.h` 的警示）。
+   引擎状态仍全局共享 —— 见 `oldname_engine.h` 的警示）。
 2. `process()` 增加 `otherInstanceRendering(slot)`：250ms 窗口内若有**别的**
    slot 渲染过，本帧放弃换帧对齐（`crossTalk`）。单实例恒为 false，
    逐字节行为不变。
@@ -3096,7 +3095,7 @@ bool process(int, ...) override {   // ← 忽略 slot
     frameNo_++;                     // ← 全进程共享的帧号
 ```
 
-`nama_engine.h:152-158` 已有同款警示（原文）：
+`oldname_engine.h:152-158` 已有同款警示（原文）：
 
 > ⚠️ 现状（v3.0.8 实测）：`CoreEngine::acquireSlot` 恒返回 0、`releaseSlot` 是空操作、
 > `process()` 忽略 slot 与 advanceFrame —— 全进程只有一份引擎状态（含时序 EMA /
@@ -3158,7 +3157,7 @@ bool process(int, ...) override {   // ← 忽略 slot
 ### 源码与日志（可验证事实）
 
 - `isIdentity()`（`ofx_plugin.cpp:1154-1177`）只在**缩略图 / 代理帧**或
-  `NamaSettings::allZero()` 时透传源 clip；`allZero()`（`nama_engine.h:118-122`）
+  `OldNameSettings::allZero()` 时透传源 clip；`allZero()`（`oldname_engine.h:118-122`）
   只检查 **14 个 0..100 效果滑块**是否全 0，**不检查** `blur_type` /
   `skin_detect` / `smooth_mode` 三个下拉。
 - `kParams[]`（`ofx_plugin.cpp:193` 起）默认 **磨皮 50 / 美白 30 / 红润 30**，
@@ -3167,7 +3166,7 @@ bool process(int, ...) override {   // ← 忽略 slot
 - 源码**没有任何** bypass / enabled / 轨道状态读取；是否为某片段调用 `render`
   完全由 Resolve 决定，OFX 不会把轨道启用状态传给效果实例。
 - `renderMain` 日志是**采样**的：`verbose = seq<=8 || seq%120==0 ||
-  NAMA_OFX_LOG_ALL=1`（`:1188-1190`）。**「日志里没有 render」不等于
+  OLDNAME_OFX_LOG_ALL=1`（`:1188-1190`）。**「日志里没有 render」不等于
   「宿主没调用插件」**，别拿它下结论。
 - 11:56 会话（`ofx.log` 8034–8120）：`11:56:39.771 onLoad build=1.0.4.0` →
   `12:00:38.590 正常 unload`；8 条 render 明细、`DEVICE_*` / `exception` /
@@ -3233,7 +3232,7 @@ V2 = `2026-10-12 19-02-57.mp4`（深蓝衣、拿产品）；
 白衬衫拿纸张男人；四张「V2 启用」画面则是 V2 的深蓝衣男人
 （第 2 步明显被模糊、第 3 步有美颜改动，证明 `AddEffect` 确实生效、
 不是空操作）。对比拼图：
-`clipboard-images/exp_all_compare.png`（本机临时目录，未入库）。
+`<本机临时目录>/exp_all_compare.png`（本机临时目录，未入库）。
 
 **第 0 步的行为验证**：禁用轨道确实改变了 viewer 画面，说明当前 viewer
 反映**时间线合成**，不是绑在源片段上的视图 —— 这是行为证据。
@@ -3302,7 +3301,7 @@ Source / 多机位 / 单 Viewer 的**源片段视图**，绑在选中的 V2 片�
 |---|---|---|
 | 1 | 在原工程按 `Q` 切到 **Timeline Viewer**（viewer 名称变橙色）；点时间线空白处**取消 V2 片段选中** | 这一步 viewer 就变 V1 → 是视图/选中问题，**与插件无关，就此结案** |
 | 2 | 看 viewer 右上角有没有标着**片段名**（如 `C1561.mp4`）。有 → 说明还在源片段视图，从 viewer 的模式下拉切回时间线 | 切回后正常 → 同上，与插件无关 |
-| 3 | 确认已是时间线视图后，**再加美颜 + 禁用 V2** | 仍显示 V2 → 才需要重开排查，进 **B**（`NAMA_OFX_LOG_ALL=1` 逐帧日志，零代码改动） |
+| 3 | 确认已是时间线视图后，**再加美颜 + 禁用 V2** | 仍显示 V2 → 才需要重开排查，进 **B**（`OLDNAME_OFX_LOG_ALL=1` 逐帧日志，零代码改动） |
 
 **如果第 3 步仍复现，把这四项一起给我**：① viewer 缩放百分比与是否标片段名；
 ② 该片段是否在 Color 页也挂了节点；③ 时间线是否有 Fusion 合成 / 多机位片段；
@@ -3315,7 +3314,7 @@ Source / 多机位 / 单 Viewer 的**源片段视图**，绑在选中的 V2 片�
 
 ### 后续方案（**已归档冻结**，仅在原工程按复核卡第 3 步仍复现时按序重开）
 
-- **B 零改动逐帧日志**：用环境变量 `NAMA_OFX_LOG_ALL=1` 启动 Resolve 后重复
+- **B 零改动逐帧日志**：用环境变量 `OLDNAME_OFX_LOG_ALL=1` 启动 Resolve 后重复
   禁用 V2，看宿主禁用后还调不调插件。**分水岭**：不调 → 纯宿主缓存 / 合成，
   插件无责；仍调 → 再查 RoD / 合成。零代码改动，但日志涨得快，短测即可。
 - **C 加诊断日志**（`isIdentity` / `getRoD` / `render` 入口打印 clip 名与 time）：
@@ -3335,7 +3334,7 @@ A 的第 0 步可顺带复核 BUG1（拖插件后预览自动放大）。
 
 **版本判定**：修 bug + 提速、没有用户能看见的新东西 → **修订位 +1**、构建位归零：
 `1.0.2.0` → **`1.0.3.0`**。台架新增用例本身只属构建位，按「跨档取高」不叠加。
-（`nama_engine.h` 的 `NAMA_BUILD_PATCH` 与 `NAMA_BUILD_STR` 已同步。）
+（`oldname_engine.h` 的 `OLDNAME_BUILD_PATCH` 与 `OLDNAME_BUILD_STR` 已同步。）
 
 ### (1) A 案三项，全部完成
 
@@ -3831,7 +3830,7 @@ ini 文件本身也验了：629 字节、前 3 字节 `ef bb bf`、中文注释�
 ### (1) 现象
 
 v3.2.0 已装进 Resolve 目录、硬件探测段正常，但**「GPU 管道」一行都没有**。
-离线自测（`NamaSelfTest` 连跑 62 帧）时这行明明出现了。
+离线自测（`OldNameSelfTest` 连跑 62 帧）时这行明明出现了。
 
 ### (2) 根因
 
@@ -3853,7 +3852,7 @@ fprintf(stderr, "[beauty] %s\n", buf);      // GUI 进程无人接收 → 日志
 
 ### (3) 为什么离线验收没抓到
 
-`NamaSelfTest` 是控制台进程，stderr 直接打在终端上，看起来"日志正常"。
+`OldNameSelfTest` 是控制台进程，stderr 直接打在终端上，看起来"日志正常"。
 这是典型的**环境差异漏测**：验收用例与被验收代码跑在同一种进程模型里，
 就测不出「GUI 进程没有 stderr」这件事。
 
@@ -3880,7 +3879,7 @@ static OfxStatus onLoad(void) {
 
 ### (5) 验证（`03_测试夹具/mock_host.py` 驱动新二进制）
 
-用 `NAMA_OFX_DLL` 指向 `out\` 未安装的构建，`NAMA_OFX_LOG` 指向独立日志，
+用 `OLDNAME_OFX_DLL` 指向 `out\` 未安装的构建，`OLDNAME_OFX_LOG` 指向独立日志，
 走完整 `ActionLoad → describe → createInstance → render`：
 
 ```
@@ -3906,8 +3905,8 @@ Decide: path=GPU threads=12 gpuMinPixels=332027
 
 | 变量 | 作用 |
 |---|---|
-| `NAMA_OFX_DLL` | 指向未安装的新构建，绕过「Resolve 占着安装目录」 |
-| `NAMA_OFX_LOG` | 日志改道到独立文件，不污染正式 `ofx.log` |
+| `OLDNAME_OFX_DLL` | 指向未安装的新构建，绕过「Resolve 占着安装目录」 |
+| `OLDNAME_OFX_LOG` | 日志改道到独立文件，不污染正式 `ofx.log` |
 
 ### (7) 真机装机结果（2026-11-06 00:05，Resolve 重启后）
 
@@ -3951,11 +3950,11 @@ Decide: path=GPU threads=12 gpuMinPixels=748117
 
 | 发现 | 证据 | 对设计的影响 |
 |---|---|---|
-| **引擎帧缓冲是 RGBA8，不是 float32** | `process()` 收 `unsigned char*`、`need = w*h*4`、`NamaSelfTest` 按 `w*h*4` 字节读文件；f32 由 OFX 层 `f32_to_u8_row` 先降 8bit | 管道格式定为 `R8G8B8A8_UINT` + `Texture2D<uint4>`：读出来就是 0..255 整数，恒等路径**构造上精确**，不需要容差。搬运量也只有 f32 的 1/4 |
+| **引擎帧缓冲是 RGBA8，不是 float32** | `process()` 收 `unsigned char*`、`need = w*h*4`、`OldNameSelfTest` 按 `w*h*4` 字节读文件；f32 由 OFX 层 `f32_to_u8_row` 先降 8bit | 管道格式定为 `R8G8B8A8_UINT` + `Texture2D<uint4>`：读出来就是 0..255 整数，恒等路径**构造上精确**，不需要容差。搬运量也只有 f32 的 1/4 |
 | **显式 fence 固定 11~15ms** | 逐段探针里 1.84MP 与 8.3MP 的 CS 段都是 15.5ms，与像素数无关 | 管道**禁止**插 `QUERY_EVENT`+`Flush`+自旋，只留 `Map(READ)` 一次自然阻塞。插了它 4K 人脸从 11.47 → 22.88ms |
 | **DYNAMIC 纹理不能直接当 SRV** | 同样 1.84MP 恒等拷贝，DYNAMIC 直读 15ms，经 DEFAULT 中转 1ms | 上传走 `DYNAMIC → CopyResource → DEFAULT`，两条都在设备内，不进 PCIe |
 
-第一条是本轮最大的认知修正：第一版按 f32 写，一进 `NamaSelfTest` 就
+第一条是本轮最大的认知修正：第一版按 f32 写，一进 `OldNameSelfTest` 就
 **access violation**（按 16B/像素读 4B/像素的缓冲，4 倍越界）。教训写进规程：
 **参数类型是 `unsigned char*` 不等于它是 8bit，也不等于它是 float 位模式，必须查到
 写入端**。
@@ -3978,7 +3977,7 @@ Decide: path=GPU threads=12 gpuMinPixels=748117
 
 ### (3) 真实宿主 DLL 内验证
 
-`NamaSelfTest` 连跑 62 帧（`BEAUTY_GPU_PIPE=1`）：
+`OldNameSelfTest` 连跑 62 帧（`BEAUTY_GPU_PIPE=1`）：
 
 ```
 GPU 管道 roi=466x704 上传=0.11 提交=0.01 读回=0.62(含GPU) 合计=0.74 ms
@@ -4005,7 +4004,7 @@ AB 对照（同参数跑 3 帧取 md5）：管道关 `09d7afb6…`，管道开 `
 
 ### (1) 先量：CPU 路径到底用了几个核（实测）
 
-用插件自带 `NamaSelfTest` 驱动已装机 DLL，20 逻辑核机器、`input_face.png`：
+用插件自带 `OldNameSelfTest` 驱动已装机 DLL，20 逻辑核机器、`input_face.png`：
 **CPU 时间 / 实际耗时 = 1.0～2.8 核**。确认「单核」现象为真，但根因不是线程池坏了
 （纯 ALU 压测线程池可达 6.2×），而是生产路径有三处串行 + ROI 完全没用上。
 
@@ -4196,7 +4195,7 @@ not found」。改成「找同级目录里带 `onnxruntime.dll` 的那个（优�
 5. **可复现构建**：链接加 `/Brepro`，同源码重编逐字节相同（两次实测都是
    `40df78a2dc7bce61ed6f8f5e027114fe`）。此前每次 PE 时间戳都变，acceptance 只能做
    行为等价，md5 也永远对不上。
-6. **死代码**：删 `NamaEngine` 里 v2.x 遗留的 GL/SDK 成员 20 个、只有声明的方法 7 个；
+6. **死代码**：删 `OldNameEngine` 里 v2.x 遗留的 GL/SDK 成员 20 个、只有声明的方法 7 个；
    `faceScore_` 改 double（消 C4244）；`version()` 改成内容不变则不改写静态串
    （原写法返回 `c_str()`，而调用方连续调用两次，重分配会让第一个指针悬空）。
 
@@ -4218,14 +4217,14 @@ not found」。改成「找同级目录里带 `onnxruntime.dll` 的那个（优�
   人脸检测即自动走 GPU；否则自动退回 CPU。靠"换 DLL"启用，零编译耦合。
   运行时可用环境变量 `BEAUTY_GPU` 覆盖（0=强制 CPU，1=强制 GPU，其它=自动）。
 - **产物**：由 `05_安装包\build_nsis.py` 打成 NSIS 单文件 exe（约 4.6 MB，含卸载器）；
-  当前版本号与产物文件名见 `README.md` 的「交付物」表（版本号唯一出处是 `nama_engine.h`）。
+  当前版本号与产物文件名见 `README.md` 的「交付物」表（版本号唯一出处是 `oldname_engine.h`）。
 - **验收口径不变**：版本 / 参数三表 / 回归 / 接口 / 装机 / 工程 六组，宿主 `ofx_plugin.cpp` 零改动。
 
 ## 〇-b、v3.0.2 变更（2026-10-31，人脸检测预处理修正）
 
 - **修复「清晰正脸却全局磨皮」**：`beauty_face.cpp::detect()` 的输入预处理从归一化（`(x-127.5)/128` / `x/255`）改回**原始 0-255**，按源缓冲原顺序喂入。
 - 根因：本地用 `onnxruntime` 对 `02_引擎资产/yunet.onnx` 实跑验证——归一化会让检测全部归零（bestScore 0.92→0.05），raw 0-255 才正常；通道序（RGB/BGR）对检出无影响（已证伪早期「通道序错配」假说）。
-- `BEAUTY_YUNET_PREPROC` 取值范围扩到 0..5（默认 0=raw）；`nama_engine.h` 版本号 `3.0.1 → 3.0.2`（修订位 +1）。
+- `BEAUTY_YUNET_PREPROC` 取值范围扩到 0..5（默认 0=raw）；`oldname_engine.h` 版本号 `3.0.1 → 3.0.2`（修订位 +1）。
 - 详见 `开发文档.md` §2。
 
 ## 〇-c、v3.0.3 变更（2026-10-31，三个「假故障」——都不是检测算法的问题）
@@ -4233,7 +4232,7 @@ not found」。改成「找同级目录里带 `onnxruntime.dll` 的那个（优�
 v3.0.2 之后仍然「清晰正脸、画面毫无效果、日志 `faces=0 score=0.00`」。加 `BEAUTY_DEBUG_DUMP`
 把**真正送进模型的缓冲**落盘后，查出三条独立原因：
 
-1. **`NamaSelfTest` 把「文件路径」当成了「图像数据」**（`nama_engine.cpp`）。
+1. **`OldNameSelfTest` 把「文件路径」当成了「图像数据」**（`oldname_engine.cpp`）。
    v2.0 移植 CoreEngine 时把原来「读文件→处理→写文件」改成「直接把入参当指针」，
    而探针脚本传的是路径。于是喂进检测的是文件路径字符串（dump 出来的首字节是
    `43 3A 5C`（也就是 `C:\`）），必然 0 脸；输出又写进 Python 的 `bytes` 对象 → 段错误。
@@ -4252,7 +4251,7 @@ v3.0.2 之后仍然「清晰正脸、画面毫无效果、日志 `faces=0 score=
 
 离线复验（`selftest_ofx.py`，blur=70 whiten=15）：640×394 / 1080×1920 / 720×1280 / 1920×1080
 四种分辨率全部 `faces=1 best=0.92`，异步默认档同样首帧即通过。
-`nama_engine.h` 版本号 `3.0.2 → 3.0.3`（修订位 +1）。详见 `开发文档.md` §2-b。
+`oldname_engine.h` 版本号 `3.0.2 → 3.0.3`（修订位 +1）。详见 `开发文档.md` §2-b。
 
 ## 〇-d、v3.0.4 变更（2026-10-31，帧行序 bottom-up —— Resolve 侧 faces=0 的真因）
 
@@ -4274,19 +4273,19 @@ v3.0.3 修完三个「假故障」后，Resolve 里 `sdk` 耗时已经正常（�
 - `letterboxRgb()` 本就要缩放重采样，直接把读行换成 `sh-1-y`，插值权重不变。
 - 检测出的框/关键点是**视觉坐标**，再映射回缓冲行号：
   `f.y = h - vy - f.h`、`kps.y = h - vy`。掩码/磨皮/美白/几何变形全按缓冲行号落笔，下游一行不改。
-- 引擎默认 `imgBottomUp_ = true`；`NamaSelfTest` 内部强制声明 top-down（夹具喂的是 top-down 文件），
+- 引擎默认 `imgBottomUp_ = true`；`OldNameSelfTest` 内部强制声明 top-down（夹具喂的是 top-down 文件），
   可用 `BEAUTY_IMG_BOTTOMUP=1` 回归真机帧。
 
 配套修正（都是「让测试说真话」，不是放水）：
 
 - `mock_host.py` 新增 `_to_bottom_up()`，夹具帧序与真实宿主一致（此前夹具替插件掩盖了方向 bug，一路 PASS）。
-- `NamaSelfTest` 恢复 `NAMA_ST_*` 自测钩子：此前 15 个基线用例里有 8 个实际输出同一个 md5，
+- `OldNameSelfTest` 恢复 `OLDNAME_ST_*` 自测钩子：此前 15 个基线用例里有 8 个实际输出同一个 md5，
   只覆盖 4 种参数组合，参数接线断了也测不出来。
-- `NamaSelfTest` 强制关异步：同一输入连跑两次会因 worker 调度得到不同 md5，基线不可复现。
+- `OldNameSelfTest` 强制关异步：同一输入连跑两次会因 worker 调度得到不同 md5，基线不可复现。
 - `04_验收工具/baseline_manifest.txt` 按新引擎重新标定（原清单是 v2.3.1 旧 SDK 时代的）。
 
 离线复验：真机 1080×1920 帧 `faces=1 best=0.9333`、画面改动 1.56% 且只落在人脸框内；
-640×394 探针 `faces=1 best=0.9214`。`nama_engine.h` 版本号 `3.0.3 → 3.0.4`（修订位 +1）。
+640×394 探针 `faces=1 best=0.9214`。`oldname_engine.h` 版本号 `3.0.3 → 3.0.4`（修订位 +1）。
 详见 `开发文档.md` §2-c。
 
 测试夹具同步修好（三条都是「夹具替插件掩盖问题」）：
@@ -4358,11 +4357,11 @@ v3.0.3 修完三个「假故障」后，Resolve 里 `sdk` 耗时已经正常（�
 
 - **第一版 `mode1` 增益给 1.0×，实测与默认档 md5 完全相同** —— `blurRefill=0.06` 是给 band
   路径标定的，单靠细频只回填 5%，落在 8bit 上四舍五入后一格都不动。真正推动像素的是中频。
-- **`NamaSettings::blur_type` 旧默认值是 1，与面板默认 0 不一致**，只是过去从不被读所以没暴露；
+- **`OldNameSettings::blur_type` 旧默认值是 1，与面板默认 0 不一致**，只是过去从不被读所以没暴露；
   一旦接线，自测路径会静默跑成「高斯」档，把 15 条基线全打掉。已统一为 0。
 
 基线从 15 条扩到 **18 条**（新增 `alg0/alg1/alg2`），原有 15 条 md5 **全部不变**。
-`nama_engine.h` 版本号 `3.0.4 → 3.0.5`（修订位 +1）。
+`oldname_engine.h` 版本号 `3.0.4 → 3.0.5`（修订位 +1）。
 详见 `开发文档.md` §6-c、`开发指南.md` 约束⑧。
 
 ## 〇-f、v3.0.6 变更（2026-10-31，两个下拉框的**面板侧**缺陷）
@@ -4375,8 +4374,8 @@ v3.0.5 交付后用户追问「磨皮算法三档和磨皮模式四档接线了�
 | ① 档位对调 | 面板选「双边滤波」实际跑高斯、选「高斯」实际跑保边 | `ofx_plugin.cpp::readParams()` 还留着 SDK 时代的 `map[3] = {1,0,2}`，把面板序换成 SDK 序 |
 | ② 模式失效 | 磨皮模式四档拖了完全没反应 | 高斯分支不产生 surface3 的 `I`，`blurRefillI` 恒 0 → `wantModeRefill` 恒假；模式 3 的 `I*=0.55` 也只在 surface3 分支里 |
 
-**为什么 18/18 全绿也没抓到**：`baseline.py` 走 `NamaSelfTest` 的 `NAMA_ST_ALG` /
-`NAMA_ST_SMOOTH` 钩子，直接调引擎，**绕过了 `readParams()`**。自测路径验的是「引擎接没接」，
+**为什么 18/18 全绿也没抓到**：`baseline.py` 走 `OldNameSelfTest` 的 `OLDNAME_ST_ALG` /
+`OLDNAME_ST_SMOOTH` 钩子，直接调引擎，**绕过了 `readParams()`**。自测路径验的是「引擎接没接」，
 面板路径验的是「参数有没有正确送到引擎」，是两条不同的链路。这个教训比 bug 本身重要。
 
 修法：
@@ -4402,7 +4401,7 @@ v3.0.5 交付后用户追问「磨皮算法三档和磨皮模式四档接线了�
 高斯档下 `模式0=0.12162 → 模式3=0.06304`，`tBlend` 修复生效。
 
 结果：mock host **20/20**、逐字节基线 **18/18**（md5 全部不变，自测路径未受影响）。
-`nama_engine.h` 版本号 `3.0.5 → 3.0.6`（修订位 +1）。
+`oldname_engine.h` 版本号 `3.0.5 → 3.0.6`（修订位 +1）。
 
 ## 〇-g、v3.0.7 变更（2026-10-31，加强磨皮强度 + 放大四组档位差异）
 
@@ -4438,7 +4437,7 @@ v3.0.5 交付后用户追问「磨皮算法三档和磨皮模式四档接线了�
 - 结果：mock host **20/20**、逐字节基线 **18/18**（17 条重新标定，`blur0` 不变）、
   acceptance **23 PASS / 0 FAIL / 0 WARN**。产物 md5 `a368d1f2cb09e65a541b3d4b06384fdb`
   （253440 B），已部署到 OFX bundle 并校验一致。
-  `nama_engine.h` 版本号 `3.0.6 → 3.0.7`（修订位 +1）。
+  `oldname_engine.h` 版本号 `3.0.6 → 3.0.7`（修订位 +1）。
 
 ## 一、当前状态
 
@@ -4489,7 +4488,7 @@ compose 门控段的 1 灰阶残留；**`off` 下行为与 1.0.2.0 完全相同*
 | 内容 | 路径 |
 |---|---|
 | 已安装插件 | `C:\Program Files\Common Files\OFX\Plugins\DaVinciBeauty.ofx.bundle\` |
-| 源码 | `src\ofx_plugin.cpp`、`src\nama_engine.{h,cpp}` |
+| 源码 | `src\ofx_plugin.cpp`、`src\oldname_engine.{h,cpp}` |
 | 编译 / 安装 | `build.bat`、`install.bat` |
 | 使用说明 | `README.md` |
 | **一键验收** | `..\04_验收工具\acceptance.py`（或双击 `verify.bat`） |
@@ -4510,7 +4509,7 @@ compose 门控段的 1 灰阶残留；**`off` 下行为与 1.0.2.0 完全相同*
 | **线程局部缓冲不用 `thread_local std::vector`** | 带析构函数的线程局部对象，宿主 `FreeLibrary` 后若有线程退出，DLL 内析构函数指针会悬空。改用 `__declspec(thread)` 裸指针，指向刻意不释放的分配。 |
 | **不做 Rust 版** | 本机无 Rust 工具链；OFX 是 C ABI，Rust 不解决本项目真正的难点。 |
 | **Lua 脚本版已移出菜单** | 代码保留但不再维护，只留 OFX 一条路线。 |
-| **默认磨皮 50 / 美白 30 / 红润 30**（v2.2.3 用户决策） | 覆盖 GT 结论，见第五节。回退只改 `kParams[].dflt` 与 `NamaSettings` 的 `d[]` 三个数，**引擎曲线未动**。 |
+| **默认磨皮 50 / 美白 30 / 红润 30**（v2.2.3 用户决策） | 覆盖 GT 结论，见第五节。回退只改 `kParams[].dflt` 与 `OldNameSettings` 的 `d[]` 三个数，**引擎曲线未动**。 |
 
 ## 四、宿主行为（Resolve）的坑 ★★
 
@@ -4523,8 +4522,8 @@ compose 门控段的 1 灰阶残留；**`off` 下行为与 1.0.2.0 完全相同*
    `%APPDATA%\Blackmagic Design\DaVinci Resolve\Support\OFXPluginCacheV2.xml`，
    以 `mtime + size` 判失效。走缓存时日志不再打印 `OFX: loading ...`。
    （`install.bat` 已自动删这个缓存。）
-4. **换参数顺序是三个数组的事**：`nama_engine.h` 的 `P_*` 枚举、
-   `ofx_plugin.cpp` 的 `kParams[]`、`nama_engine.cpp` 的 `keys[]`（面板值→SDK key 下标表）。
+4. **换参数顺序是三个数组的事**：`oldname_engine.h` 的 `P_*` 枚举、
+   `ofx_plugin.cpp` 的 `kParams[]`、`oldname_engine.cpp` 的 `keys[]`（面板值→SDK key 下标表）。
    三者必须逐一对应。v2.2.3 漏改 `keys[]`，后果是「拖 A 滑块、下发成 B 参数」，
    **编译期完全不报错**，是逐字节回归的 `shape100` 用例 md5 变了才抓出来。
    ⇒ 现在 `acceptance.py` 显式校验这三张表。
@@ -4584,9 +4583,9 @@ compose 门控段的 1 灰阶残留；**`off` 下行为与 1.0.2.0 完全相同*
 | 层 | 改动 |
 |---|---|
 | 界面文案 | 特效库分类 / 条目 / 挂片后标题统一为 **DaVinci Beauty**；磨皮模式四档、磨皮算法三档去掉括号后缀 |
-| 文件名 | `NamaBeauty.ofx` → `DaVinciBeauty.ofx`；bundle 目录同名跟随 |
-| 路径 | 引擎目录 `C:\ProgramData\NamaBeauty\engine` → `C:\ProgramData\DaVinciBeauty\engine`（日志路径同理） |
-| 工程 | 根目录 `NamaBeauty_v1.51` → **`DaVinciBeauty`**；05_安装包 脚本 `namabeauty.*` → `davincibeauty.*` |
+| 文件名 | `OldNameBeauty.ofx` → `DaVinciBeauty.ofx`；bundle 目录同名跟随 |
+| 路径 | 引擎目录 `C:\ProgramData\OldNameBeauty\engine` → `C:\ProgramData\DaVinciBeauty\engine`（日志路径同理） |
+| 工程 | 根目录 `OldNameBeauty_v1.51` → **`DaVinciBeauty`**；05_安装包 脚本 `oldnamebeauty.*` → `davincibeauty.*` |
 
 **插件 ID `com.nama.davinci.beauty` 刻意保持不变** —— Resolve 按 ID 找效果，
 改了会让所有历史工程里已挂的效果失效。
@@ -4595,7 +4594,7 @@ compose 门控段的 1 灰阶残留；**`off` 下行为与 1.0.2.0 完全相同*
 
 `install.bat` 的拷贝清单从来**没包含 `ai_face_processor_pc_plain.bundle`**（23.3 MB，
 语义掩码必需），旧 bundle 里那一份是 10/24 手动放进去的。所以第一次全新建 bundle 时它没被拷走，
-验收「引擎资产齐全」立刻 FAIL，而且 `NamaSelfTest` 直接**崩溃**（rc=0xC0000005）——
+验收「引擎资产齐全」立刻 FAIL，而且 `OldNameSelfTest` 直接**崩溃**（rc=0xC0000005）——
 回归比对拿不到任何用例输出。
 
 已在 install.bat 补三处（stage 拷贝 / `:inst` 安装 / 校验清单）。装机脚本现在能自证齐全，
@@ -4603,7 +4602,7 @@ compose 门控段的 1 灰阶残留；**`off` 下行为与 1.0.2.0 完全相同*
 
 ### 迁移
 
-旧 bundle 没有删除，移到了上一级目录的 `_改名迁移备份_20261027\NamaBeauty.ofx.bundle`（138 MB），
+旧 bundle 没有删除，移到了上一级目录的 `_改名迁移备份_20261027\OldNameBeauty.ofx.bundle`（138 MB），
 确认新版在 Resolve 里没问题后可自行删除。OFX 目录下现在只有新 bundle 一个，
 不会出现两份重复条目。
 
@@ -4665,7 +4664,7 @@ compose 门控段的 1 灰阶残留；**`off` 下行为与 1.0.2.0 完全相同*
 
 `ai_face_processor_pc_plain.bundle`（23.3 MB，语义掩码必需）在**三处同时缺失**：
 `install.bat` 的 copy 行、`build_nsis.py` 的 `PAYLOAD_PLAN`、`davincibeauty.nsi`
-的 `File` 指令。缺它不是报错，是 `NamaSelfTest` 直接崩（rc=0xC0000005）。
+的 `File` 指令。缺它不是报错，是 `OldNameSelfTest` 直接崩（rc=0xC0000005）。
 
 **最有力的证据**：补齐后安装包体积 **82.7 MB → 105.0 MB**，差的正好是这个模型 ——
 说明之前打出来的包从一开始就是残缺的，只是那条路径从没被验收覆盖过。
@@ -4676,7 +4675,7 @@ compose 门控段的 1 灰阶残留；**`off` 下行为与 1.0.2.0 完全相同*
 ### 顺手修的漂移
 
 - `build_nsis.py` 的 `--version` 默认写死 `"1.4"` → 改为从
-  `src\nama_engine.h` 的 `NAMA_BUILD_*` 宏自动读取，版本号回到单一来源。
+  `src\oldname_engine.h` 的 `OLDNAME_BUILD_*` 宏自动读取，版本号回到单一来源。
 - 删掉死代码 `collect_python()`（README 里对应的 `--no-python` 参数早已不存在）。
 - `05_安装包\README.md` 长期停在 v1.4 → 已修正，并**纳入文档版本号检查**
   （原先只查 4 份，漏了它，所以漂移才没人发现）。
@@ -4820,7 +4819,7 @@ bundle 完整性。详见 `04_验收工具\README.md`。
 
 **两个判据上的坑**（都踩过）：
 
-- 判「装的哪个版本」**不能靠 `NamaVersion()`** —— 它只编码 `(MAJOR<<16)|MINOR`，
+- 判「装的哪个版本」**不能靠 `OldNameVersion()`** —— 它只编码 `(MAJOR<<16)|MINOR`，
   **PATCH 位被有意丢弃**以保持 ABI。只能靠二进制内嵌字符串 `"2.3.0"`。
 - 判「装机 == 编译产物」**不能靠二进制 md5** —— MSVC 链接会在 PE 头写时间戳，
   同一份源码零改动重编，md5 就从 `50fea442` 变 `e3d64956`。
@@ -4828,7 +4827,7 @@ bundle 完整性。详见 `04_验收工具\README.md`。
 
 ## 九、已知瑕疵（未修，不影响使用）
 
-- `NamaSelfTest` 的错误消息里中文路径会乱码（UTF-8 被按本地码页输出），
+- `OldNameSelfTest` 的错误消息里中文路径会乱码（UTF-8 被按本地码页输出），
   只在初始化失败时才会看到。
 - 旧版 SDK 运行时偶尔会往 stderr 打一行内部校验日志（`data check fail`），
   不影响结果，过滤即可。
@@ -4880,7 +4879,7 @@ bundle 完整性。详见 `04_验收工具\README.md`。
   mock_host 之前的备份，`ofx.log.crash-0615` 是 06:15 闪退取证。
 
 - **git 只有 1 次提交，v2.3.1 全部源码改动未提交**（用户选择暂不提交）。
-  `src\nama_engine.cpp.bak_2_2_3` 是 v2.2.3 源码的唯一副本，**提交快照前不要删**。
+  `src\oldname_engine.cpp.bak_2_2_3` 是 v2.2.3 源码的唯一副本，**提交快照前不要删**。
 - `_locked残留备份_20261027\`（139.3 MB，已删文件的备份）与
   `_改名迁移备份_20261027\`（138 MB，改名前的旧 bundle）确认无需回滚后可自行删除。
 - 可选：Resolve 内 30 帧连续播放稳定性长测（未做）。

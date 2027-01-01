@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Jian
+// Copyright (C) 2026 DaVinci Beauty contributors
 #pragma once
 // ---------------------------------------------------------------------------
 // beauty_core —— 美颜引擎抽象层
@@ -87,6 +87,13 @@ public:
     // 会得到不同的输出（实测同进程连跑 blur62 出现两个 md5）—— 那样基线
     // 根本不可复现。生产路径保持开，检测不压渲染线程。
     virtual void setAsyncDetect(bool) {}
+
+    // M3 GPU 美形开关：mode 0=off，1=on，2=auto（默认）。自测/离线逐字节对拍必须关掉，
+    // 否则 GPU sin() 与 CPU sinf() 的末位差异会让基线 md5 随机器是否带 GPU 变化。
+    virtual void setGpuWarp(int) {}
+
+    // M3 GPU 色调开关：mode 0=off，1=on，2=auto（默认）。自测同样默认强制关。
+    virtual void setGpuTone(int) {}
 
     // 宿主卸载插件时调用；之后本进程内不再使用。
     virtual void release() = 0;

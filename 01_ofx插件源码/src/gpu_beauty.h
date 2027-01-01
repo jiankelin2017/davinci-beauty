@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Jian
+// Copyright (C) 2026 DaVinci Beauty contributors
 #pragma once
 // gpu_beauty.h —— D3D11 GPU 后端（P1：ROI 优先的传输管道）
 //
@@ -35,6 +35,8 @@
 // **不允许插任何显式 fence**，只保留 Map(READ) 这一次自然阻塞，
 // 代价是「GPU 执行时间」被并进 downloadMs。分段精度交给离线探针。
 // ===========================================================================
+
+#include "beauty_warp.h"
 
 enum GpuBeautyStage {
     GPU_BEAUTY_IDENTITY = 0,   // 恒等：验证往返逐字节一致
@@ -82,3 +84,28 @@ void gpuBeautyStats(long long* frames, double* avgUpload, double* avgSubmit,
                     double* avgDownload, int* lastMismatch, int* lastMaxDiff);
 
 const char* gpuBeautyLastError();
+
+// ===========================================================================
+// 1.4.0.0 M3：GPU 美形（新 V 脸液化算法的 compute shader 版本）
+// ===========================================================================
+// 与 CPU warpFace 共用同一份 WarpPlan；ROI 由 plan 给出（x0/y0/rw/rh），
+// 上传 ROI → CS 做位移场 + 双线性采样 → 下载写回 rgba。
+// 任何一步失败（未初始化/显存不足/纹理创建失败）返回 false，调用方回落 CPU。
+// 不在内部加锁等待之外的 fence；耗时计入 timing（downloadMs 含 GPU 执行）。
+bool gpuBeautyWarpV2Roi(const beautycore::WarpPlan& plan, unsigned char* rgba, int rowPixels,
+                        GpuBeautyTiming* timing = nullptr);
+
+// ===========================================================================
+// 1.4.0.0 M3：GPU 色调（toneColor 的 compute shader 版本）
+// ===========================================================================
+// 与 CPU toneColor 逐步对应：
+//   1) 掩码 ROI 做 H/V 盒式均值 R=24（wlong）与 R=3（wsmall），整数除截断；
+//   2) 内部门控 gate=min(255,wsmall*4)，w=(wlong*gate)/255；
+//   3) Sobel 边缘门控（绿色通道，帧边界复制，阈值 102/306）；
+//   4) 清晰→美白→红润浮点 LUT 插值 + 4×4 Bayer 抖动，朝零截断写回。
+// 失败（未初始化/纹理创建失败）返回 false，调用方回落 CPU toneColor。
+// rgba 为全帧 RGBA8（行跨度 w），mask 为全帧 w*h 单通道；roi 由调用方给（bounds_）。
+bool gpuBeautyToneRoi(unsigned char* rgba, const unsigned char* mask,
+                      int w, int h, GpuBeautyRoi roi,
+                      float clarity, float whiten, float rosy,
+                      GpuBeautyTiming* timing = nullptr);

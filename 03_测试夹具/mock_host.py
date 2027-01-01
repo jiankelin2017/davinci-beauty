@@ -636,6 +636,12 @@ def _load_or_make_frame(path, w, h):
 def main():
     global W, H, SRC_BUF, DST_BUF, DEPTH, DST_PAD
 
+    # 2027-01-01：本夹具是 OFX 契约 / 单帧确定性测试，不是连续播放器。
+    # 异步检测下「第 k 帧收到哪份掩码」取决于 worker 调度，同一份二进制会偶发
+    # 21/23（B5 多实例漂移、NaN 用例两次渲染结果叉开）。Baseline/自测同样强制
+    # 同步检测；这里默认关掉，外部显式设置 BEAUTY_ASYNC_DETECT 时仍尊重外部值。
+    os.environ.setdefault("BEAUTY_ASYNC_DETECT", "0")
+
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     k32.LoadLibraryExW.argtypes = [ctypes.c_wchar_p, c_void_p, ctypes.c_uint32]
     k32.LoadLibraryExW.restype = c_void_p

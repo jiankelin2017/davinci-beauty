@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Jian
+// Copyright (C) 2026 DaVinci Beauty contributors
 #pragma once
 // core_glue.h —— BeautyEngine 与自研 CoreEngine 之间的桥接层。
 //
@@ -34,6 +34,12 @@ void coreBeautySetImageBottomUp(int bottomUp);
 // 异步人脸检测开关（v3.0.4）。自测 / 逐字节对拍必须传 0：
 // 异步下掩码来自 worker 线程，同一输入连跑两次可能得到不同输出。
 void coreBeautySetAsyncDetect(int on);
+
+// M3 GPU 美形开关：mode 0=off / 1=on / 2=auto。自测强制 0（见 BeautySelfTest）。
+void coreBeautySetGpuWarp(int mode);
+
+// M3 GPU 色调开关：mode 0=off / 1=on / 2=auto。自测强制 0。
+void coreBeautySetGpuTone(int mode);
 
 // 逐帧处理。panel 长度必须 >= 14。
 bool coreBeautyProcess(int slot,

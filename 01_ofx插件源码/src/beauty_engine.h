@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Jian
+// Copyright (C) 2026 DaVinci Beauty contributors
 #pragma once
 // BeautyEngine —— DaVinci Resolve OFX 美颜插件的引擎适配层。
 //
@@ -45,10 +45,10 @@
 //   · MAJOR/MINOR     → BeautyVersion() 的 ABI 编码
 // ---------------------------------------------------------------------------
 #define BEAUTY_BUILD_MAJOR 1
-#define BEAUTY_BUILD_MINOR 3
-#define BEAUTY_BUILD_PATCH 6
+#define BEAUTY_BUILD_MINOR 4
+#define BEAUTY_BUILD_PATCH 0
 #define BEAUTY_BUILD_REV   0
-#define BEAUTY_BUILD_STR "1.3.6.0"
+#define BEAUTY_BUILD_STR "1.4.0.0"
 
 // 面板参数顺序（滤镜属性页滑块的顺序）见 beauty_params.h —— 本文件不再重复定义。
 

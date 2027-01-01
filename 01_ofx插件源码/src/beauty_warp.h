@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Jian
+// Copyright (C) 2026 DaVinci Beauty contributors
 #pragma once
 // ---------------------------------------------------------------------------
 // beauty_warp —— 美形三项的几何变形（瘦脸 / 大眼 / 下巴）
@@ -50,5 +50,30 @@ struct WarpParams {
 void warpFace(unsigned char* rgba, int w, int h, const FaceBox& f,
               const WarpParams& p, std::vector<unsigned char>& scratch,
               bool flipY = true);
+
+// ---- 1.4.0.0：新算法的几何/强度计划（CPU 与 GPU 共用）-------------------
+// M3：GPU warp 的 compute shader 需要与 CPU 完全相同的几何量，因此把
+// 眼/嘴/鼻关键点解析、旋转基、局部高度 L、ROI、强度放大系数统一算进
+// 这个纯 POD 结构；CPU 路径与 D3D11 常量缓冲都只读它，避免两套公式漂移。
+struct WarpPlan {
+    int x0 = 0, y0 = 0, rw = 0, rh = 0;
+    float sgn = 1.0f, cosA = 1.0f, sinA = 0.0f;
+    float cx = 0;
+    float eyeRx = 0, eyeRy = 0, eyeLx = 0, eyeLy = 0, eyeMidX = 0, eyeMidY = 0;
+    float eyeR2 = 0, eyeAmp = 0;
+    int doEye = 0, doThin = 0, doChin = 0, chinSharp = 0;
+    float fw = 0, halfW = 0, L = 0;
+    float mouthCX = 0, mouthCY = 0, mouthHalfW = 0, uMouth = 0, yaw = 0, pitch = 0, bias = 0;
+    float chinCurve = 0, thinAmpBase = 0, chinAmpBase = 0;
+    float norm1 = 0, norm2 = 0, mouthDenX = 0, mouthDenY = 0, edgeMx = 0, edgeMy = 0;
+    float thinS = 0, chinS = 0;
+};
+
+// 当前是否走新算法（BEAUTY_WARP_ALGO=old / ini warp_algo=old 时返回 false）。
+bool warpAlgoIsNew();
+
+// 由脸框 + 强度 + 画面宽高构造计划；脸太小或 ROI 无效返回 false。
+bool buildWarpPlan(const FaceBox& f, const WarpParams& p, int frameW, int frameH,
+                   bool flipY, WarpPlan& out);
 
 }  // namespace beautycore

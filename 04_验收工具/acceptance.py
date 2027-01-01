@@ -18,6 +18,8 @@
     回归    18 个用例逐字节比对黄金基线
     并发    parallelRows 分块守恒（线程池死锁回归，独立进程 + 看门狗）
     接口    mock host（23 项 OFX 宿主契约）+ 自测链路
+    GPU     GPU/CPU 对拍（色调逐字节 + 美形已知容差，且必须真走 GPU）
+    边界    脸贴边 + 丢检保持回归（帧内夹取、输出哨兵无越界）
     装机    bundle 完整性、残留文件
 """
 import ctypes
@@ -52,7 +54,8 @@ REQUIRED_ASSETS = [
 # 必须随副本分发的法律文件：GPL-2.0（本项目）与 MIT（onnxruntime / yunet）、
 # BSD-3（OFX 头）都要求「随副本附带声明与许可全文」。只放在 git 仓库里不算分发，
 # 用户拿到的安装包 / bundle 才是副本，所以三处链路都要有。
-REQUIRED_LEGAL = ["LICENSE", "THIRD-PARTY-NOTICES.md", "COPYRIGHT"]
+REQUIRED_LEGAL = ["LICENSE", "THIRD-PARTY-NOTICES.md",
+                  "THIRD-PARTY-NOTICES-ONNXRUNTIME.txt", "COPYRIGHT"]
 
 _results = []
 
@@ -370,6 +373,58 @@ def check_interface():
 
 
 # --------------------------------------------------------------------------
+# E2. GPU 对拍 / 边界回归（2027-01-01 加入工具链）
+# --------------------------------------------------------------------------
+def check_gpu():
+    print("\n[GPU]")
+    gp = os.path.join(HERE, "gpu_parity.py")
+    if not os.path.isfile(gp):
+        rec("GPU", "对拍脚本存在", False, gp)
+        return
+    eng = BUNDLE if os.path.isdir(BUNDLE) else os.path.dirname(BUILD_DLL)
+    env = dict(os.environ, BEAUTY_OFX_DLL=BUILD_DLL, BEAUTY_ENGINE_DIR=eng)
+    for part, label in (("tone", "色调 GPU vs CPU 逐字节"),
+                        ("warp", "美形 GPU vs CPU 容差")):
+        t0 = time.time()
+        try:
+            p = subprocess.run([PY, gp, part], cwd=HERE, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", env=env, timeout=420)
+        except subprocess.TimeoutExpired:
+            rec("GPU", label, False, "超过 420s 未返回")
+            continue
+        out = p.stdout or ""
+        ok = (p.returncode == 0) and (re.search(r"RESULT\s+PASS", out) is not None)
+        m = re.search(r"^(TONE|WARP)\s+(PASS|FAIL)", out, re.M)
+        rec("GPU", label, ok, "%s  (%.1fs)" % (
+            m.group(0) if m else ("rc=%d" % p.returncode), time.time() - t0))
+        if not ok:
+            print(out[-900:])
+
+
+def check_edge():
+    print("\n[边界]")
+    ep = os.path.join(HERE, "edge_regression.py")
+    if not os.path.isfile(ep):
+        rec("边界", "回归脚本存在", False, ep)
+        return
+    env = dict(os.environ, BEAUTY_OFX_DLL=BUILD_DLL)
+    try:
+        p = subprocess.run([PY, ep], cwd=HERE, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", env=env, timeout=300)
+    except subprocess.TimeoutExpired:
+        rec("边界", "贴边+丢检保持回归", False, "超过 300s 未返回")
+        return
+    out = p.stdout or ""
+    ok = (p.returncode == 0) and (re.search(r"RESULT\s+PASS", out) is not None)
+    lines = [re.sub(r"\s+", " ", x.strip()) for x in out.splitlines()
+             if x.startswith("edge_")]
+    detail = "; ".join(lines)[:160] if lines else ("rc=%d" % p.returncode)
+    rec("边界", "贴边+丢检保持回归", ok, detail)
+    if not ok:
+        print(out[-900:])
+
+
+# --------------------------------------------------------------------------
 # F. 装机
 # --------------------------------------------------------------------------
 def check_bundle():
@@ -379,6 +434,11 @@ def check_bundle():
         return
     miss = [a for a in REQUIRED_ASSETS if not os.path.exists(os.path.join(BUNDLE, a))]
     rec("装机", "引擎资产齐全", not miss, "" if not miss else "缺: " + ", ".join(miss))
+
+    misslegal = [a for a in REQUIRED_LEGAL if not os.path.exists(os.path.join(BUNDLE, a))]
+    rec("装机", "许可文件齐全", not misslegal,
+        "%d/%d 项" % (len(REQUIRED_LEGAL) - len(misslegal), len(REQUIRED_LEGAL))
+        if not misslegal else "缺: " + ", ".join(misslegal))
 
     # install.bat 替换被占用 DLL 时把旧文件改名成 .locked-<pid> 留着，
     # Resolve 关不干净就会一直堆下去。这些是纯垃圾，可安全删除。
@@ -447,6 +507,20 @@ def check_project():
 
     # 1c) 许可文件同样散在多处：只要有一处漏了就产出「能装但合规不全」的包。
     #     这是 review 里点名的缺口（2026-11-06 补），静态判住，别靠人记。
+    #     2027-01-01 补第四处 davincibeauty_setup.py（无 GUI 等价实现）。
+    spy = os.path.join(REPO, "05_安装包", "davincibeauty_setup.py")
+    spytxt = readtext(spy)
+    if spytxt:
+        miss_assets = [a for a in file_assets if ('"%s"' % a) not in spytxt]
+        rec("工程", "davincibeauty_setup.py 覆盖必备资产", not miss_assets,
+            "%d/%d 项" % (len(file_assets) - len(miss_assets), len(file_assets))
+            if not miss_assets else "缺: " + ", ".join(miss_assets))
+        miss_legal = [a for a in REQUIRED_LEGAL if a not in spytxt]
+        rec("工程", "davincibeauty_setup.py 收录许可文件", not miss_legal,
+            "%d/%d 项" % (len(REQUIRED_LEGAL) - len(miss_legal), len(REQUIRED_LEGAL))
+            if not miss_legal else "缺: " + ", ".join(miss_legal))
+    else:
+        rec("工程", "davincibeauty_setup.py 可读", False, spy)
     for label, path in (("install.bat", ibat),
                         ("PAYLOAD_PLAN", bnp),
                         ("NSI File 指令", nsi)):
@@ -600,6 +674,8 @@ def main():
         ("回归", check_regression),
         ("并发", check_pool),
         ("接口", check_interface),
+        ("GPU", check_gpu),
+        ("边界", check_edge),
         ("装机", check_bundle),
         ("工程", check_project),
     ]

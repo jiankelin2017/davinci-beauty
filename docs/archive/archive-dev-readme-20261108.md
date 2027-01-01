@@ -1,7 +1,7 @@
 # DaVinci Beauty OFX —— DaVinci Resolve 美颜滤镜（v1.3.5.0）
 
 > **已废弃（2026-11-08）**。原 `01_ofx插件源码/README.md`，与 `docs/history/history-progress-1x.md` 同源扩写。1.2.x–1.3.x 的变更已整理进 `docs/CHANGELOG.md`。**注意：本文件正文存在编码损坏（部分中文显示为乱码），仅作追溯，不要引用其中的句子。**
-> **命名说明**：文中 `NAMA_*` / `NamaEngine` / `NamaSettings` / `NamaSelfTest` / `NamaVersion` / `nama_engine.*` 是 2026-11-08 统一改名前的历史叫法，现分别为 `BEAUTY_*` / `BeautyEngine` / `BeautyEngineSettings` / `BeautySelfTest` / `BeautyVersion` / `beauty_engine.*`。正文保持原样。
+> **命名说明**：文中 `OLDNAME_*` / `OldNameEngine` / `OldNameSettings` / `OldNameSelfTest` / `OldNameVersion` / `oldname_engine.*` 是 2026-11-08 统一改名前的历史叫法，现分别为 `BEAUTY_*` / `BeautyEngine` / `BeautyEngineSettings` / `BeautySelfTest` / `BeautyVersion` / `beauty_engine.*`。正文保持原样。
 > **1.3.5.0（2026-11-08）**：两处缺陷修复（并行死锁、GPU 掉驱动后永久静默停用）+ ORT 空 session options 护栏，全部只动失败路径，画面逐字节不变。详见 `PROGRESS.md`。
 >
 > **1.2.5.0（2026-11-08）**：美白横向台阶定案并修掉（色调权重长斜坡 + 内外门控 + 边缘门控 + ±0.5 级抖动）；锁骨白条取证为素材自带条带。详见根目录 `说明.txt`。
@@ -472,7 +472,7 @@ ROI 每帧都在变，上一帧结果永远对不上 —— 不再投入。
 
 1. **日志周期 10 帧 → 60 帧**（`beauty_core.cpp`）。诊断结束，恢复常态。
    行内已带 `阻=` / `差=` 字段，以后要采样只改 `frameNo_ % 60` 这个数字即可。
-2. **版本号 1.1.1.0 → 1.1.1.1**（`nama_engine.h`，REV 位 +1）。
+2. **版本号 1.1.1.0 → 1.1.1.1**（`oldname_engine.h`，REV 位 +1）。
 3. **首次产出正式安装包**（v1.1.1.1，4.6 MB）。
    1.0.10.x 那批都是诊断版，不值得分发。
 
@@ -883,7 +883,7 @@ D3 已由用户完成（重启 Resolve → **不动 ini** → PowerShell 一行
 日志里 `build=1.0.4.0`，否则等于用 1.0.2.0 重开，以上修复一条都吃不到。**
 
 > **版本口径**：2026-11-06 08:35 只同步文档，未改代码 / ini / 装机产物，
-> 版本继续标 **1.0.4.0**，与已装机 DLL 的 `NAMA_BUILD_STR` 保持一致。
+> 版本继续标 **1.0.4.0**，与已装机 DLL 的 `OLDNAME_BUILD_STR` 保持一致。
 > 纯文档改动按四段式规则本应构建位 +1 至 1.0.4.1，留待下一次实际代码改动
 > 一并处理（待用户确认）。
 
@@ -1050,7 +1050,7 @@ CPU 磨皮是 71.5ms。这条差点让我去做一件已经做完的事。
 
 **2026-11-06 08:35 的文档同步没有升构建位**：按四段式口径，纯文档改动本应
 `1.0.4.0 → 1.0.4.1`，但那样会造成「文档写 1.0.4.1、装机 DLL 的
-`NAMA_BUILD_STR` 仍是 1.0.4.0」的不一致。本次按方案 A 的定义只动文档，
+`OLDNAME_BUILD_STR` 仍是 1.0.4.0」的不一致。本次按方案 A 的定义只动文档，
 **版本继续标 `1.0.4.0`**，构建位留待下一次实际代码改动一并 +1（待用户确认）。
 推演表里的 `1.0.4.1` 是「假如当年按新规则发布 v3.2.1」的假设值，
 **不是当前版本号**，别混。
@@ -1132,12 +1132,12 @@ Config: C:\ProgramData\DaVinciBeauty\beauty.ini
 OFX 头，日志靠这个函数指针送到宿主；没挂上时 `beauty_logv` 走兜底
 `fprintf(stderr, ...)`，而 Resolve 是 GUI 进程，stderr 无人接收 —— 日志等于丢弃。
 
-离线自测没抓到，是因为 `NamaSelfTest` 是控制台进程，stderr 直接打在终端上。
+离线自测没抓到，是因为 `OldNameSelfTest` 是控制台进程，stderr 直接打在终端上。
 
 **修法**：`onLoad` 里挂桥接 `beautyEngineLogSink`，引擎日志统一带上 `[engine/I]` 前缀
 写进 `ofx.log`；管道统计从「每 60 帧」改成「首两帧 + 每 60 帧」，装完播一下就能确认。
 
-**验证**（`03_测试夹具/mock_host.py` + `NAMA_OFX_DLL` 指向未安装构建）：
+**验证**（`03_测试夹具/mock_host.py` + `OLDNAME_OFX_DLL` 指向未安装构建）：
 
 ```
 [engine/I] GPU 后端已就绪：适配器=NVIDIA GeForce RTX 5060 Laptop GPU 显存=7899MB CS5.0 编译通过
@@ -1157,7 +1157,7 @@ OFX 头，日志靠这个函数指针送到宿主；没挂上时 `beauty_logv` �
 | 4K 全帧 | 3840×2160 | 15.34ms | 逐字节一致 |
 | 1080p 人脸 | 960×800 | **0.94ms** | 逐字节一致 |
 
-真实宿主 DLL 内（`NamaSelfTest` 62 帧）：ROI 466×704，**0.74ms/帧**，60 帧
+真实宿主 DLL 内（`OldNameSelfTest` 62 帧）：ROI 466×704，**0.74ms/帧**，60 帧
 不一致字节数 = 0；开关前后输出 md5 相同，画面逐字节不变。
 
 三个必须记住的坑（详见 PROGRESS）：
@@ -1352,8 +1352,8 @@ dst' = src + (dst − src) · gain        // gain = 1 时逐字节等于 v3.0.6
 ## v3.0.6 变更（2026-10-31，两个下拉框的**面板侧**缺陷）
 
 v3.0.5 把「磨皮算法」三档与「磨皮模式」四档在引擎里接上了，但**真机拖下拉框仍然不对**。
-原因在 `ofx_plugin.cpp::readParams()`，而 `baseline.py` 走的是 `NamaSelfTest` 的
-`NAMA_ST_ALG` / `NAMA_ST_SMOOTH` 钩子，**绕过了这一层**，所以 18/18 全绿也发现不了。
+原因在 `ofx_plugin.cpp::readParams()`，而 `baseline.py` 走的是 `OldNameSelfTest` 的
+`OLDNAME_ST_ALG` / `OLDNAME_ST_SMOOTH` 钩子，**绕过了这一层**，所以 18/18 全绿也发现不了。
 
 | 缺陷 | 现象 | 原因 |
 |---|---|---|
@@ -1429,14 +1429,14 @@ v3.0.3 修完三个「假故障」后，Resolve 里 `sdk` 耗时已正常（≥1
 掩码/磨皮/美白/几何变形全按缓冲行号落笔，下游一行不改。引擎默认 `imgBottomUp_ = true`。
 
 配套：`mock_host.py` 新增 `_to_bottom_up()`（夹具帧序与真机一致，此前夹具替插件掩盖了方向 bug）；
-`NamaSelfTest` 恢复 `NAMA_ST_*` 钩子并强制关异步（此前 8 个基线用例实际只覆盖 4 种参数、且不可复现）；
+`OldNameSelfTest` 恢复 `OLDNAME_ST_*` 钩子并强制关异步（此前 8 个基线用例实际只覆盖 4 种参数、且不可复现）；
 `baseline_manifest.txt` 按新引擎重新标定。详见 `开发文档.md` §2-c。版本号 `3.0.3 → 3.0.4`（修订位 +1）。
 
 ## v3.0.3 变更（2026-10-31，修掉三个「假故障」）
 
 「清晰正脸、画面毫无效果、日志 `faces=0 score=0.00`」的真因不是检测算法，而是三处工程问题：
 
-1. **离线自测夹具喂错数据**：`NamaSelfTest` 把「文件路径」当成「图像数据」直接送进检测（喂进去的是一串路径文本），**v3.0.1/v3.0.2 期间所有离线「0 检出」结论全部作废**。修复后同一张图 `faces=1 best=0.9214`，与 Python 参考值完全一致。
+1. **离线自测夹具喂错数据**：`OldNameSelfTest` 把「文件路径」当成「图像数据」直接送进检测（喂进去的是一串路径文本），**v3.0.1/v3.0.2 期间所有离线「0 检出」结论全部作废**。修复后同一张图 `faces=1 best=0.9214`，与 Python 参考值完全一致。
 2. **异步检测在按需渲染宿主里永久透传**：Resolve 只在播放头移动时渲染，worker 结果赶不回来 → 永远走「首帧透传」。改为**首帧先同步检测一次**。
 3. **参数句柄失败静默给 0**：面板全 0 → 引擎逐字节透传（日志 `sdk≈1ms`）。改为回落声明默认值 + 打 WARN。
 
@@ -1452,7 +1452,7 @@ v3.0.3 修完三个「假故障」后，Resolve 里 `sdk` 耗时已正常（≥1
 纯 CPU 美颜引擎（CoreEngine），人脸检测用 ONNX 模型。**
 
 - **CPU 全量移植**：14 项美颜 / 美型效果全部在 CPU 上逐字节还原，不再依赖任何闭源 DLL；
-  引擎接口（`IBeautyEngine::process`）与 `BeautySettings` 内存布局与旧版 `NamaSettings`
+  引擎接口（`IBeautyEngine::process`）与 `BeautySettings` 内存布局与旧版 `OldNameSettings`
   逐字段一致（美型三项下标 11/12/13 = 瘦脸 / 大眼 / 下巴），宿主 `ofx_plugin.cpp` 零改动。
 - **人脸推理 GPU 自动检测**：引擎启动探测 GPU 推理后端。
   把 `02_引擎资产/onnxruntime/onnxruntime.dll` 换成带 GPU 支持的构建版即启用 GPU，
@@ -1487,7 +1487,7 @@ v3.0.3 修完三个「假故障」后，Resolve 里 `sdk` 耗时已正常（≥1
 
 - **默认档改为 磨皮 50 / 美白 30 / 红润 30**（用户侧观感决策，覆盖了 v2.0.3 的
   GT 结论 62；引擎曲线未动，GT 数据仍成立，回退只改三个数）。
-- **面板底部新增只读「版本」栏**，值直接引用 `NAMA_BUILD_STR`，升版本自动同步。
+- **面板底部新增只读「版本」栏**，值直接引用 `OLDNAME_BUILD_STR`，升版本自动同步。
 - **美型三项沉底**：连续三版尝试折叠分组（Page / Group 挂页下 / Group 留 root）
   全部被 Resolve 证伪，最终改为把三项挪到滑块列表最末。
 
@@ -1573,7 +1573,7 @@ v3.0.3 修完三个「假故障」后，Resolve 里 `sdk` 耗时已正常（≥1
 | 4K UHD | 8.29 M | 167.5 ms | 6.0 fps |
 | 4K DCI | 8.85 M | 180.7 ms | 5.5 fps |
 
-数字来自 C ABI 自测路径（直接调 `NamaEngine::process`，绕开 OFX 与宿主），
+数字来自 C ABI 自测路径（直接调 `OldNameEngine::process`，绕开 OFX 与宿主），
 每档 3 次取中位。比引擎侧线性拟合外推的 226 ms 好一些，但 **4K 实时预览仍然跑不动**，
 需要开 Render Cache 或降预览分辨率。
 
@@ -1614,8 +1614,8 @@ v2.0 把 **上一代引擎 v3.0.19 的引擎层整体回移**到本工程，宿�
 
 | 证据 | 数值 |
 |---|---|
-| `nama_engine.cpp` 逐行相同 | 1,296 / 2,316 行（56%） |
-| `nama_region.cpp` 逐行相同 | 417 / 973 行（43%） |
+| `oldname_engine.cpp` 逐行相同 | 1,296 / 2,316 行（56%） |
+| `oldname_region.cpp` 逐行相同 | 417 / 973 行（43%） |
 | 宿主层工作量 | OFX 协议层 1,237 行、19 项无宿主回归、打包器、装机脚本，v1.51 全部做完 |
 | 从零重做的代价 | 重复踩 v1.51 已文档化的 9 个坑（时间透传致画面定格、代理帧白跑 17.7ms、GetClipPreferences、多实例串扰、通道序 BGRA 等） |
 
@@ -1729,7 +1729,7 @@ Resolve 把扫描结果缓存在
    整帧（含背景、衣服、字幕）会被提亮 **+16/+14/+14**，灰阶曲线上是抬暗部：
    输入 25→34、128→144、229→230。这就是「磨皮会给所有画面加亮度」的成因。
    现在 `filter_name` 固定为 `origin`、`filter_level` 恒为 0（早期 Python 脚本版
-   `nama_worker.py:327-328` 本来就是这么做的）。八项效果本身不受影响。
+   `oldname_worker.py:327-328` 本来就是这么做的）。八项效果本身不受影响。
 3. **美颜带人脸识别，而人脸检测对画面构图很敏感。** 插件日志里的 `faces=N`
    表示这一帧检出的人脸数。「只磨皮肤区域」依赖人脸检测：`faces=0` 时它不起作用，
    磨皮会退化成全局（但仍然不会提亮，滤镜是永久关闭的）。
@@ -1798,10 +1798,10 @@ C:\ProgramData\DaVinciBeauty\logs\ofx.log
 
 | 环境变量 | 作用 |
 |---|---|
-| `NAMA_OFX_LOG_ALL=1` | 逐帧记录，用于定位偶发问题 |
-| `NAMA_OFX_LOG=0` | 完全关闭日志 |
-| `NAMA_OFX_LOG=<路径>` | 改日志落盘位置 |
-| `NAMA_ENGINE_DIR=<目录>` | 覆盖引擎 DLL 目录（默认取 .ofx 自己所在目录） |
+| `OLDNAME_OFX_LOG_ALL=1` | 逐帧记录，用于定位偶发问题 |
+| `OLDNAME_OFX_LOG=0` | 完全关闭日志 |
+| `OLDNAME_OFX_LOG=<路径>` | 改日志落盘位置 |
+| `OLDNAME_ENGINE_DIR=<目录>` | 覆盖引擎 DLL 目录（默认取 .ofx 自己所在目录） |
 
 另外 **工作区 → 控制台（Console）→ Show All** 里能看到宿主侧的报错。
 
@@ -1847,7 +1847,7 @@ Color / Fusion 页施加的 grades and effects，片段级 OpenFX 可能不在�
 对照组：两条轨道都挂 Resolve 自带高斯模糊时完全正常，因此**不是宿主问题**；
 只有 V2 单独可见时也正常，因此**必须是两个实例同帧都被渲染才触发**。
 根因指向 `CoreEngine::acquireSlot` 恒返回 0（全进程一份引擎状态，
-见 `beauty_core.cpp:1467`、`nama_engine.h:152`）。
+见 `beauty_core.cpp:1467`、`oldname_engine.h:152`）。
 **临时规避**：同一工程只在一条轨道挂美颜；两层都要美颜就走 Color 页节点或 Fusion。
 修复方案与代价见 `PROGRESS.md`「〇-最新、BUG4 多实例串台」。
 
@@ -1871,7 +1871,7 @@ Color / Fusion 页施加的 grades and effects，片段级 OpenFX 可能不在�
 ofx\
   sdk\include\       官方 OpenFX 头文件（17 个）
   examples\          官方最小示例 invert.cpp / basic.cpp
-  src\nama_engine.*  引擎适配层：NamaSettings → CoreEngine 参数搬运 + 转调（经 core_glue 桥接层）
+  src\oldname_engine.*  引擎适配层：OldNameSettings → CoreEngine 参数搬运 + 转调（经 core_glue 桥接层）
   src\ofx_plugin.cpp OpenFX 协议层：宿主对话、参数定义、日志、渲染
   src\gpu_smooth.cpp P2 磨皮 D3D11 Compute 后端（5 kernel；容量式桶化分配在此）
   src\gpu_smooth.h   接口、ROI halo 推导、真实尺寸/桶尺寸的区分说明

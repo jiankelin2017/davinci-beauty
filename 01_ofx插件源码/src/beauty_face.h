@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Copyright (C) 2026 Jian
+// Copyright (C) 2026 DaVinci Beauty contributors
 #pragma once
 // ---------------------------------------------------------------------------
 // beauty_face —— YuNet 人脸检测（ONNX Runtime 推理 + 自写后处理）

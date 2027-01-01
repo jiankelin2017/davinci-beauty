@@ -1,6 +1,6 @@
 # 出包：安装包与整合包
 
-> 适用代码版本：1.3.6.0 ｜ 状态：Active ｜ 最后更新：2026-11-08 ｜ 维护人：Jian ｜ 替代文档：原 `05_安装包/README.md`
+> 适用代码版本：1.4.0.0 ｜ 状态：Active ｜ 最后更新：2027-01-01 ｜ 维护人：DaVinci Beauty 贡献者 ｜ 替代文档：原 `05_安装包/README.md`
 
 **这份文档管**：怎么出一条命令出安装包、包里装了什么、装到哪、怎么卸干净、改资产清单要动哪几处、沙箱怎么用。
 **不在这里管**：装完怎么用看 `guide-install.md`，发版前跑哪些检查看 `guide-acceptance.md`，编译看 `guide-dev-workflow.md`，历史踩坑看 `docs/history/history-progress-1x.md`。
@@ -12,9 +12,9 @@
 **一句话**：`cd 05_安装包 && python build_nsis.py`，版本号自动取自源码宏，产物在 `build\` 下。
 
 1. **版本号只有一个来源** —— `01_ofx插件源码\src\beauty_engine.h` 的 `BEAUTY_BUILD_STR`。构建器自己读，不需要也不该手动传 `--version`；传了反而会造出「文件名与源码不符」的包。
-2. **当前产物**：`build\DaVinciBeauty_Setup_v1.3.6.0.exe`，4,858,896 字节（4.63 MB），md5 `e15aaf96fd53c03670ed623f4863f6cc`（同版本内重出两次：标识符改名 → 补 `COPYRIGHT`，旧哈希 `50436e91…`、`d3ab6f1d…` 作废）。出包后要 `copy` 一份到 `dist\` 并更新 `dist\SHA256SUMS.txt` —— 那是入库并可下载的副本，`build\` 不入库。
+2. **当前产物**：1.4.0.0 正式包已构建 —— `build\DaVinciBeauty_Setup_v1.4.0.0.exe`（4,911,889 字节，4.68 MB，md5 `dd62af45d0cd53a46c3ad5275a791e55`；含 2027-01-01 第四轮多核/GPU 渲染效率优化与前三轮全部修复）。发布副本为 `dist\DaVinciBeauty_Setup_v1.4.0.0.exe`（同字节）与 `dist\SHA256SUMS.txt`（SHA-256 `c59aa181faf7bf0c099152a49dcff4de90d3c2a099549031b77d07a23926ba07`），`build\` 不入库。上一版 1.3.6.0 的包 4,858,896 字节（4.63 MB）、md5 `e15aaf96fd53c03670ed623f4863f6cc`（历史）。
 3. **"包"有两种，别混**：安装包（NSIS 出 exe，给用户装）与整合包（`04_验收工具\package.py` 出源码目录+zip，给开发/交接）。本文前半讲前者，§8 讲后者。
-4. **改资产清单要同步四处**，`acceptance.py` 只硬查其中三处 —— 第四处漏了不会报错，只会在用户机器上崩。
+4. **改资产/许可清单要同步四处**（`install.bat`、`PAYLOAD_PLAN`、NSI `File`、`davincibeauty_setup.py`），`acceptance.py` 四处都静态校验，并在装机 bundle 里复核法定文件存在。
 5. **沙箱是两个独立开关**：`build.bat -Sandbox` 换插件标识，`build_nsis.py --sandbox` 换安装位置。要真正隔离，两个都得开。
 
 ---
@@ -33,7 +33,7 @@ python build_nsis.py
 | 插件已编译 | `01_ofx插件源码\out\DaVinciBeauty.ofx` 存在 | `cd 01_ofx插件源码 && build.bat` |
 | NSIS 已装 | 依次找 `Program Files (x86)\NSIS`、`Program Files\NSIS`、`%LOCALAPPDATA%\Programs\NSIS`、`PATH` | `winget install --id NSIS.NSIS -e` |
 
-构建器做的事只有两步，输出里能直接看到：`[1/2]` 收集 5 个文件到临时 stage，`[2/2]` 调 `makensis` 编译。stage 是临时目录，构建完即删，不留中间产物。
+构建器做的事只有两步，输出里能直接看到：`[1/2]` 收集 7 个文件到临时 stage，`[2/2]` 调 `makensis` 编译。stage 是临时目录，构建完即删，不留中间产物。
 
 > **`nsi` 脚本的 BOM 会自动补。** `Unicode true` 要求脚本是 UTF-8 带 BOM，否则 makensis 报 `Bad text encoding`；`build_nsis.py` 编译前检查并补上。所以别用记事本「另存为 ANSI」去修编码问题。
 
@@ -41,7 +41,7 @@ python build_nsis.py
 
 | 文件 | 说明 |
 |---|---|
-| `build\DaVinciBeauty_Setup_v<版本>.exe` | 正式包，4.63 MB。装到 `DaVinciBeauty.ofx.bundle` |
+| `build\DaVinciBeauty_Setup_v<版本>.exe` | 正式包，约 4.68 MB。装到 `DaVinciBeauty.ofx.bundle` |
 | `build\DaVinciBeauty_Setup_v<版本>_sandbox.exe` | 仅 `--sandbox` 产出，装到 `DaVinciBeautySandbox.ofx.bundle` |
 
 `build\` 下还堆着历代产物（最老到 1.0.7.0）。它们只是本地留档，**不是发布物，也不参与构建**。仓库根目录同样躺着两个早期历史安装包，同样别当发布物用——根目录那份不是「必须再复制一遍」的交付副本，构建器只写 `build\`。
@@ -50,23 +50,25 @@ python build_nsis.py
 
 ## 2. 安装包装了什么
 
-五个文件，全落在 `Contents\Win64`：
+七个文件，全落在 `Contents\Win64`：
 
 ```
 C:\Program Files\Common Files\OFX\Plugins\DaVinciBeauty.ofx.bundle\
     Uninstall_DaVinciBeauty.exe          卸载器（NSIS 生成，不在 Win64 内）
     Contents\
         Win64\                          <- OFX 规范要求的二进制层
-            DaVinciBeauty.ofx      348 KB   插件本体
+            DaVinciBeauty.ofx      396 KB   插件本体
             onnxruntime.dll       11.03 MB  推理运行时（CPU 构建版）
             yunet.onnx             227 KB   本地人脸检测模型
             LICENSE               17.6 KB   GPL-2.0 全文（本项目自身）
-            THIRD-PARTY-NOTICES.md  7.8 KB  MIT / BSD-3 三方声明
+            COPYRIGHT              2.4 KB   版权与授权声明
+            THIRD-PARTY-NOTICES.md  8.4 KB  MIT / BSD-3 三方声明
+            THIRD-PARTY-NOTICES-ONNXRUNTIME.txt  331 KB  ONNX Runtime 官方三方依赖声明原文
 ```
 
-装机后约 12 MB。安装包只有 4.63 MB，因为运行时 DLL 压缩率高。
+装机后约 12.6 MB。安装包只有 4.68 MB，因为运行时 DLL 压缩率高。
 
-**两个许可文件是硬性要求，不是可选项**：GPL-2.0、MIT、BSD-3 三条都要求「随副本附带声明与许可全文」。只放在 git 仓库里不算分发。`install.bat`、`PAYLOAD_PLAN`、NSI 的 `File` 指令三处都必须带着它们，`acceptance.py` 会静态校验。
+**四个法定文件是硬性要求，不是可选项**：GPL-2.0、MIT、BSD-3 三条都要求「随副本附带声明与许可全文」。只放在 git 仓库里不算分发。`install.bat`、`PAYLOAD_PLAN`、NSI 的 `File` 指令与 `davincibeauty_setup.py` 四处都必须带着它们，`acceptance.py` 会静态校验并在装机 bundle 复核。
 
 **`Contents\Win64` 里不能放别的东西**。Resolve 会扫描这个目录，构建期的辅助目录（例如某些方案里会出现的 `python\`）一旦落进去就会被当成插件资源扫。`验证沙箱安装.bat` 专门有一项检查这个。
 
@@ -98,20 +100,20 @@ C:\Program Files\Common Files\OFX\Plugins\DaVinciBeauty.ofx.bundle\
 
 ---
 
-## 4. 改资产清单：四处，验收只查三处
+## 4. 改资产清单：四处，验收全查
 
-新增或改名一个运行时资产时，必须同时改这四个地方：
+新增或改名一个运行时资产或法定文件时，必须同时改这四个地方：
 
 | # | 位置 | 作用 | `acceptance.py` 查吗 |
 |---|---|---|---|
 | 1 | `01_ofx插件源码\install.bat` 的 copy 行 | 本机装测 | ✅ 硬查 |
-| 2 | `05_安装包\build_nsis.py` 的 `PAYLOAD_PLAN` | 收进 stage | ✅ 硬查 |
+| 2 | `05_安装包\build_nsis.py` 的 `PAYLOAD_PLAN` / `LEGAL_FILES` | 收进 stage | ✅ 硬查 |
 | 3 | `05_安装包\davincibeauty.nsi` 的 `File` 指令 | 打进 exe | ✅ 硬查 |
-| 4 | `05_安装包\davincibeauty_setup.py` 的 `PAYLOAD_FILES` | 无 GUI 的等价实现 | ❌ **不查** |
+| 4 | `05_安装包\davincibeauty_setup.py` 的 `PAYLOAD_FILES` / `LEGAL_FILES` | 无 GUI 的等价实现 | ✅ 硬查（2027-01-01 补） |
 
-**第四处是已知缺口。** 它不影响 NSIS 出包（`build_nsis.py` 里只留了一个未被使用的 `SETUP_PY` 常量，构建并不调用它），只影响直接用 `python davincibeauty_setup.py install` 调试的路径。但缺口真实存在：改了前三处、漏了第四处，验收全绿，调试安装器却缺文件。
+**第四处缺口已在 2027-01-01 补齐验收**：`acceptance.py` 现在同时校验 `davincibeauty_setup.py` 的必备资产与许可文件清单；任何一处漏掉都会在装机前静态 FAIL。该处不影响 NSIS 出包（`build_nsis.py` 里只留了一个未被使用的 `SETUP_PY` 常量，构建并不调用它），但会影响直接用 `python davincibeauty_setup.py install` 调试的路径，以及后续整合包的完整性。
 
-前三处的缺漏后果是「能装但一跑就崩」或产物里少一个文件，所以验收把这三处做成了装机前的静态校验——不用等 Resolve 报错。历史上 `ai_face_processor_pc_plain.bundle` 就是因为 `install.bat` 从没拷过它，全新装机必崩。
+四处清单的缺漏后果是「能装但一跑就崩」「产物里少一个文件」或「合规不全」，所以验收把它们做成了装机前的静态校验——不用等 Resolve 报错。历史上 `ai_face_processor_pc_plain.bundle` 就是因为 `install.bat` 从没拷过它，全新装机必崩。
 
 ---
 
@@ -138,7 +140,7 @@ python build_nsis.py --sandbox --ofx ..\01_ofx插件源码\out\DaVinciBeauty_san
 
 `-Sandbox` 不自动改输出文件名，这是坑：编完不另存，下一次正常出包就会把沙箱标识打进正式包。所以第二步那个 `copy` 不是多余的。
 
-`验证沙箱安装.bat` 会跑四段：装 → 查 5 项（插件、运行时、模型、卸载器、注册表键）+ 查 `Win64` 里有没有 `python` 目录 → 卸 → 查残留。中间和结尾各 `pause` 一次，全程两次 UAC。它**只找 `*_sandbox.exe`**，同目录、上级、上上级、`build\` 依次找，找不到就报 `sandbox installer not found` 直接退出——绝不退而求其次去装正式包。
+`验证沙箱安装.bat` 会跑四段：装 → 查 9 项（插件、运行时、模型、4 个法定文件、卸载器、注册表键）+ 查 `Win64` 里有没有 `python` 目录 → 卸 → 查残留。中间和结尾各 `pause` 一次，全程两次 UAC。它**只找 `*_sandbox.exe`**，同目录、上级、上上级、`build\` 依次找，找不到就报 `sandbox installer not found` 直接退出——绝不退而求其次去装正式包。
 
 > **这条限制是踩过事故才加的。** 曾经沙箱包与正式包同名同路径，正式构建覆盖沙箱构建后，验证脚本把正式包当沙箱包装了一遍，把正式安装刷掉，还误报 9 项「缺文件」（它查的是 Sandbox 路径，包装的是正式路径）。现在沙箱包一律带 `_sandbox` 后缀，脚本也只认这个后缀。
 
@@ -220,6 +222,7 @@ python package.py --no-engine      :: 不带引擎资产，出轻包
 - 安装器不自动关 Resolve，只检测 + 提示。
 - 只装 Win64，没有 32 位与 macOS 包。
 - 沙箱装测只覆盖安装/卸载，未覆盖宿主内加载（见 §5）。
+- `--sandbox` 的安装/卸载只隔离 bundle 与注册表，卸载器仍会清理共享的 `C:\ProgramData\DaVinciBeauty`；跑沙箱卸载前先备份其中的 `beauty.ini` 与日志。
 
 **作废说法**（旧文档里出现过，别再引用）：
 

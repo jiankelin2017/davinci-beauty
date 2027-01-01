@@ -47,6 +47,8 @@ def resolve_engine_src():
 #   在包内生成，仓库里不再留一份会过期的副本。
 TOP_FILES = ["README.md", "说明.txt", "FILELIST.txt", ".gitignore",
              ".gitattributes", "gen_filelist.py",
+             "LICENSE", "COPYRIGHT", "THIRD-PARTY-NOTICES.md",
+             "THIRD-PARTY-NOTICES-ONNXRUNTIME.txt",
              "诊断_抓真实帧.bat"]
 
 # 要进包的目录
@@ -250,7 +252,7 @@ def main():
         f.write("  需要 VS C++ 工具链 + Windows SDK；脚本自动探测，不写死路径\r\n\r\n")
         f.write("【验收】\r\n")
         f.write("  04_验收工具\\verify.bat   一键验收（编译/装机/回归/接口/工程一致性）\r\n")
-        f.write("  期望：28 PASS / 0 FAIL，逐字节回归 18/18、mock host 23 项\r\n")
+        f.write("  期望：34 PASS / 0 FAIL，逐字节回归 18/18、mock host 23 项\r\n")
         f.write("  本包自带 03_测试夹具\\probe_in.raw（1MB），装机前后都能自测\r\n\r\n")
         f.write("【目录】\r\n")
         f.write("  01_ofx插件源码\\   源码 + build.ps1 / build.bat / install.bat\r\n")
@@ -266,7 +268,7 @@ def main():
         f.write("【注意】\r\n")
         f.write("  - 插件 ID com.nama.davinci.beauty 不要改：Resolve 按 ID 找效果，\r\n")
         f.write("    改了历史工程里已挂的效果会失效。\r\n")
-        f.write("  - 分发时 LICENSE 与 THIRD-PARTY-NOTICES.md 必须一起给出（GPL-2.0-only）。\r\n")
+        f.write("  - 分发时 LICENSE、COPYRIGHT、THIRD-PARTY-NOTICES.md 与 THIRD-PARTY-NOTICES-ONNXRUNTIME.txt 必须一起给出（GPL-2.0-only 与三方许可要求）。\r\n")
 
     # ---- 清单 ----
     lines = []

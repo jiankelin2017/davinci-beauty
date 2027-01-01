@@ -143,6 +143,7 @@ Section "DaVinci Beauty Plugin" SecMain
   ; 所以这里不需要额外的卸载条目。
   File "${STAGE}\LICENSE"
   File "${STAGE}\THIRD-PARTY-NOTICES.md"
+  File "${STAGE}\THIRD-PARTY-NOTICES-ONNXRUNTIME.txt"
   File "${STAGE}\COPYRIGHT"
   SetOutPath "$INSTDIR"
 
@@ -216,6 +217,11 @@ Section "DaVinci Beauty Plugin" SecMain
   ${IfNot} ${FileExists} "$INSTDIR\COPYRIGHT"
     ${IfNot} ${Silent}
       MessageBox MB_ICONEXCLAMATION|MB_OK "安装完成，但 bundle 里没有 COPYRIGHT。$\r$\n这是打包缺陷（版权与授权声明应随副本分发），请反馈。"
+    ${EndIf}
+  ${EndIf}
+  ${IfNot} ${FileExists} "$INSTDIR\THIRD-PARTY-NOTICES-ONNXRUNTIME.txt"
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONEXCLAMATION|MB_OK "安装完成，但 bundle 里没有 THIRD-PARTY-NOTICES-ONNXRUNTIME.txt。$\r$\n这是打包缺陷（ONNX Runtime 的第三方依赖声明须随副本附带），请反馈。"
     ${EndIf}
   ${EndIf}
 SectionEnd

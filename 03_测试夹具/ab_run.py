@@ -16,7 +16,7 @@ import probe_ab as pa  # noqa: E402
 
 PHOTO = os.environ.get(
     "AB_PHOTO",
-    os.path.expanduser("~") + r"\Pictures\A7300538.jpg")
+    os.path.join(HERE, "..", "04_验收工具", "input_face.png"))
 
 
 def _load_panel(arg, default):
